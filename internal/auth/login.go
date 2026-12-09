@@ -54,7 +54,7 @@ type LoginOptions struct {
 }
 
 // ErrNoBrowser means sign-in needs a browser or a person, and this run has neither.
-var ErrNoBrowser = errors.New("no browser could be opened and no terminal is attached. Run aptsy login in a terminal, or aptsy login --no-browser to sign in from another device")
+var ErrNoBrowser = errors.New("no browser could be opened and no terminal is attached. Run selfship login in a terminal, or selfship login --no-browser to sign in from another device")
 
 // Test seams.
 var (
@@ -63,10 +63,10 @@ var (
 )
 
 // Login runs the device grant and writes the credential file only after
-// aptsy.selfship.ai confirms the account. A first sign-in creates the Aptsy user.
+// aptsy.selfship.ai confirms the account. A first sign-in creates the Selfship user.
 func Login(ctx context.Context, home string, ep Endpoints, opts LoginOptions) (Credentials, error) {
 	if ep.ClientID == "" {
-		return Credentials{}, fmt.Errorf("APTSY_CLI_CLIENT_ID is not set")
+		return Credentials{}, fmt.Errorf("SELFSHIP_CLI_CLIENT_ID is not set")
 	}
 	// A script or service with no browser would otherwise wait out the device code
 	// (about 10 minutes) for a sign-in nobody can do.
@@ -119,7 +119,7 @@ func Login(ctx context.Context, home string, ep Endpoints, opts LoginOptions) (C
 	var tok tokenResponse
 	for {
 		if now().After(deadline) {
-			return Credentials{}, fmt.Errorf("device code expired; run aptsy login again")
+			return Credentials{}, fmt.Errorf("device code expired; run selfship login again")
 		}
 		select {
 		case <-ctx.Done():
@@ -151,7 +151,7 @@ func Login(ctx context.Context, home string, ep Endpoints, opts LoginOptions) (C
 		case "access_denied":
 			return Credentials{}, fmt.Errorf("sign-in was denied")
 		case "expired_token":
-			return Credentials{}, fmt.Errorf("device code expired; run aptsy login again")
+			return Credentials{}, fmt.Errorf("device code expired; run selfship login again")
 		default:
 			if errCode := tokenError(body); errCode != "" {
 				return Credentials{}, fmt.Errorf("sign-in failed: %s", errCode)
@@ -197,10 +197,10 @@ func fetchMe(ctx context.Context, client *http.Client, api, access string) (meRe
 		if url == "" {
 			url = strings.TrimRight(api, "/")
 		}
-		return meResponse{}, fmt.Errorf("this account is not set up on Aptsy yet. Sign in at %s, then run aptsy login again", url)
+		return meResponse{}, fmt.Errorf("this account is not set up on Selfship yet. Sign in at %s, then run selfship login again", url)
 	}
 	if status == http.StatusForbidden && me.Error == "suspended" {
-		return meResponse{}, fmt.Errorf("this Aptsy account is suspended")
+		return meResponse{}, fmt.Errorf("this Selfship account is suspended")
 	}
 	if status != http.StatusOK {
 		if me.Error == "" {
@@ -304,7 +304,7 @@ func SyncAccount(ctx context.Context, home string, ep Endpoints) (Credentials, e
 }
 
 // getMe asks for the account. enroll is set only by an interactive sign-in, so a
-// background check never recreates an account whose Aptsy data was deleted.
+// background check never recreates an account whose Selfship data was deleted.
 func getMe(ctx context.Context, client *http.Client, api, access string, enroll bool) (meResponse, int, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(api, "/")+"/api/v1/me", nil)
 	if err != nil {

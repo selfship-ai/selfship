@@ -1,15 +1,15 @@
-# Developing Aptsy
+# Developing Selfship
 
 This is the developer guide. The user-facing install guide is [README.md](README.md).
 
 
-Single-binary daemon that ingests AI coding agent chats (Claude Code, Cursor, Codex, Hermes, Goose, OpenHands) and keeps them in a local SQLite database you can browse and query. See [releases](https://github.com/selfship-ai/aptsy/releases) for the current version.
+Single-binary daemon that ingests AI coding agent chats (Claude Code, Cursor, Codex, Hermes, Goose, OpenHands) and keeps them in a local SQLite database you can browse and query. See [releases](https://github.com/selfship-ai/selfship/releases) for the current version.
 
 Hooks notify the daemon. Extractors then read each tool's local transcript and store one row per block (`user_text`, `assistant_text`, `thinking`, `tool_call`, `tool_result`, `system`) in SQLite. The same document is in the `payload` column as SQLite JSONB. The spoken rows are `user_text` and `assistant_text`; tool output is kept for inspection and is not treated as something the human said.
 
-The playbook learning pipeline (episodes, signals, reflections, bullets, retrieval, promotion) was removed in migration 7. The evaluation runtime that lets Aptsy call Cursor, Claude Code, Codex, Hermes, Goose, OpenCode, or an OpenAI-compatible endpoint is still configured at `aptsy init` or in the settings page. Cursor needs an API key and Claude Code needs a `claude setup-token` token; both are stored under `~/.aptsy`, not in `config.yml`. The daemon runs them with that key, including when nobody is logged into the desktop.
+The playbook learning pipeline (episodes, signals, reflections, bullets, retrieval, promotion) was removed in migration 7. The evaluation runtime that lets Selfship call Cursor, Claude Code, Codex, Hermes, Goose, OpenCode, or an OpenAI-compatible endpoint is still configured at `selfship init` or in the settings page. Cursor needs an API key and Claude Code needs a `claude setup-token` token; both are stored under `~/.selfship`, not in `config.yml`. The daemon runs them with that key, including when nobody is logged into the desktop.
 
-Runs local services in one process. Release builds (the installer and GitHub releases) require a free account at [aptsy.selfship.ai](https://aptsy.selfship.ai) before `aptsy init` or `aptsy start`. Sign in with `aptsy login`. Capture continues after that even if the token later expires. Builds from source (`make build`, `go build`) do not require an account: `init` and `start` print a notice and continue. GoReleaser turns the requirement on with `-X github.com/selfship-ai/selfship/internal/auth.loginRequired=true`. The hosted MCP for cloud agents is `https://aptsy.selfship.ai/mcp`.
+Runs local services in one process. Release builds (the installer and GitHub releases) require a free account at [aptsy.selfship.ai](https://aptsy.selfship.ai) before `selfship init` or `selfship start`. Sign in with `selfship login`. Capture continues after that even if the token later expires. Builds from source (`make build`, `go build`) do not require an account: `init` and `start` print a notice and continue. GoReleaser turns the requirement on with `-X github.com/selfship-ai/selfship/internal/auth.loginRequired=true`. The hosted MCP for cloud agents is `https://aptsy.selfship.ai/mcp`.
 
 | Service    | Default address      | Purpose                          |
 |------------|----------------------|----------------------------------|
@@ -27,7 +27,7 @@ Both services run in **one OS process** as goroutines — not subprocesses:
 
 ```
 ┌─────────────────────────────────────────┐
-│              aptsy (1 process)         │
+│              selfship (1 process)         │
 │  ┌───────────┐ ┌───────────┐            │
 │  │ webserver │ │    mcp    │            │
 │  │ :45117    │ │ :45118    │            │
@@ -37,48 +37,48 @@ Both services run in **one OS process** as goroutines — not subprocesses:
 
 ## Install without the source tree
 
-Releases are built by GitHub Actions when a new `VERSION` reaches `main`. The installer checks the OS and CPU, downloads the matching archive, installs `aptsy` and `aptsy-bridge`, starts the daemon, then configures tools. MCP entries are written after both listeners are healthy.
+Releases are built by GitHub Actions when a new `VERSION` reaches `main`. The installer checks the OS and CPU, downloads the matching archive, installs `selfship` and `selfship-bridge`, starts the daemon, then configures tools. MCP entries are written after both listeners are healthy.
 
 macOS and Linux:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/selfship-ai/aptsy/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/selfship-ai/selfship/main/install.sh | bash
 ```
 
 Windows (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/selfship-ai/aptsy/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/selfship-ai/selfship/main/install.ps1 | iex
 ```
 
-The installers, `install.sh` and `install.ps1`, live in the public [`selfship-ai/aptsy`](https://github.com/selfship-ai/aptsy) repository. Release archives are published there.
+The installers, `install.sh` and `install.ps1`, live at the root of this repository, and release archives are published to its releases. Anonymous installs need the repository to be public.
 
-macOS, Linux, and Windows (`amd64` or `arm64`) are supported. Pin a release with `APTSY_VERSION=v0.1.0`. Add `--non-interactive` on macOS and Linux to skip the questions. On Windows, set `APTSY_NONINTERACTIVE=1` in the same PowerShell command. Do not run the installer with sudo; it writes config into your home directory and only asks for sudo when copying `aptsy` into `/usr/local/bin` or registering the boot service. Windows installs `aptsy.exe` to `%USERPROFILE%\.local\bin` and adds that directory to the user PATH.
+macOS, Linux, and Windows (`amd64` or `arm64`) are supported. Pin a release with `SELFSHIP_VERSION=v0.1.0`. Add `--non-interactive` on macOS and Linux to skip the questions. On Windows, set `SELFSHIP_NONINTERACTIVE=1` in the same PowerShell command. Do not run the installer with sudo; it writes config into your home directory and only asks for sudo when copying `selfship` into `/usr/local/bin` or registering the boot service. Windows installs `selfship.exe` to `%USERPROFILE%\.local\bin` and adds that directory to the user PATH.
 
-`aptsy init` writes hook config, then MCP entries once the server is listening. The bridge binary must already be at `~/.aptsy/hooks/aptsy-bridge`. `aptsy start` runs in the background, registers a boot service (systemd on Linux, launchd on macOS), and returns. On Windows it starts a background process for this sign-in. Run `aptsy start` again after the next sign-in. If init ran while the server was down, start writes the MCP entries after the server is healthy. Logs go to `~/Library/Logs/aptsy.log` on macOS, `/var/log/aptsy/aptsy.log` on Linux, and `%LOCALAPPDATA%\aptsy\aptsy.log` on Windows. Stop it with `aptsy stop`. `make dev` runs a local build in the terminal against that same `~/.aptsy` database and restarts it when Go files change. `aptsy start` brings the boot service back.
+`selfship init` writes hook config, then MCP entries once the server is listening. The bridge binary must already be at `~/.selfship/hooks/selfship-bridge`. `selfship start` runs in the background, registers a boot service (systemd on Linux, launchd on macOS), and returns. On Windows it starts a background process for this sign-in. Run `selfship start` again after the next sign-in. If init ran while the server was down, start writes the MCP entries after the server is healthy. Logs go to `~/Library/Logs/selfship.log` on macOS, `/var/log/selfship/selfship.log` on Linux, and `%LOCALAPPDATA%\selfship\selfship.log` on Windows. Stop it with `selfship stop`. `make dev` runs a local build in the terminal against that same `~/.selfship` database and restarts it when Go files change. `selfship start` brings the boot service back.
 
-Remove Aptsy with either command:
+Remove Selfship with either command:
 
 macOS and Linux:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/selfship-ai/aptsy/main/install.sh | bash -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/selfship-ai/selfship/main/install.sh | bash -s -- --uninstall
 ```
 
 Windows (PowerShell):
 
 ```powershell
-$env:APTSY_UNINSTALL = '1'; irm https://raw.githubusercontent.com/selfship-ai/aptsy/main/install.ps1 | iex
+$env:SELFSHIP_UNINSTALL = '1'; irm https://raw.githubusercontent.com/selfship-ai/selfship/main/install.ps1 | iex
 ```
 
-Or, when `aptsy` is already on your PATH: `aptsy uninstall`.
+Or, when `selfship` is already on your PATH: `selfship uninstall`.
 
-`aptsy uninstall` asks first. The install-script command passes `--yes`. It stops and disables the boot service, takes Aptsy's hook and MCP entries out of the tool configs, and deletes `~/.aptsy`, the log, and the `aptsy` binary.
+`selfship uninstall` asks first. The install-script command passes `--yes`. It stops and disables the boot service, takes Selfship's hook and MCP entries out of the tool configs, and deletes `~/.selfship`, the log, and the `selfship` binary.
 
 To upgrade, run the install command again. Existing databases migrate on open. Sessions captured before block storage stay flattened until you re-read them:
 
 ```bash
-aptsy sync --rebuild
+selfship sync --rebuild
 ```
 
 That deletes each session's stored messages, then extracts again from the tool's local files. If a tool store is gone, that session is left as it is.
@@ -91,16 +91,16 @@ make build
 
 # One-time init: discovers installed tools and installs hooks.
 # MCP entries are written once the server is listening, or by start below.
-./dist/aptsy init
+./dist/selfship init
 
 # Start the daemon. If init ran first, this adds the MCP entries after the server is up.
-./dist/aptsy start
+./dist/selfship start
 
 # Check health
-./dist/aptsy status
+./dist/selfship status
 
 # Custom ports
-./dist/aptsy start \
+./dist/selfship start \
   -webserver-addr=127.0.0.1:9000 \
   -mcp-addr=127.0.0.1:9001
 ```
@@ -111,7 +111,7 @@ Environment variables (override defaults, flags take precedence):
 |---------------------|----------------------------------|-------------|
 | `WEBSERVER_ADDR`    | `127.0.0.1:45117`                 | Webserver listen address |
 | `MCP_ADDR`          | `127.0.0.1:45118`                 | MCP listen address |
-| `APTSY_DATA_DIR` | `~/.aptsy/ingest_data`  | SQLite data directory |
+| `SELFSHIP_DATA_DIR` | `~/.selfship/ingest_data`  | SQLite data directory |
 | `LOG_JSON`          | `false`                          | Structured JSON logs |
 
 ## WebServer
@@ -132,12 +132,12 @@ curl -X POST http://127.0.0.1:45117/webhook/deploy \
 
 ## MCP (Cursor / Claude Desktop)
 
-`aptsy init` writes MCP server entries into each discovered tool's config after the server is listening. `aptsy start` writes them if init ran first. To add manually:
+`selfship init` writes MCP server entries into each discovered tool's config after the server is listening. `selfship start` writes them if init ran first. To add manually:
 
 ```json
 {
   "mcpServers": {
-    "aptsy": {
+    "selfship": {
       "url": "http://127.0.0.1:45118/mcp"
     }
   }
@@ -146,7 +146,7 @@ curl -X POST http://127.0.0.1:45117/webhook/deploy \
 
 Built-in tools: `ping`, `echo`, `list_sessions`, `get_messages`.
 
-Set `APTSY_TOKEN` to require that secret on the webserver and MCP. Leave it unset for local-only use.
+Set `SELFSHIP_TOKEN` to require that secret on the webserver and MCP. Leave it unset for local-only use.
 
 ## Development setup
 
@@ -159,41 +159,41 @@ Set `APTSY_TOKEN` to require that secret on the webserver and MCP. Leave it unse
 
 ```bash
 git clone <repo-url>
-cd aptsy
-make build       # builds dist/aptsy + dist/aptsy-bridge
-make dev         # rebuild and restart on change, using ~/.aptsy
+cd selfship
+make build       # builds dist/selfship + dist/selfship-bridge
+make dev         # rebuild and restart on change, using ~/.selfship
 ```
 
-`make dev` stops the boot service first, because both would want the same ports and the same database. It listens on `http://127.0.0.1:45117`, reads `~/.aptsy/config.yml`, and rewrites `dist/aptsy` plus `~/.aptsy/hooks/aptsy-bridge` after each successful build. Leave it running while you edit. Ctrl-C stops it. The boot service stays off until `aptsy start`.
+`make dev` stops the boot service first, because both would want the same ports and the same database. It listens on `http://127.0.0.1:45117`, reads `~/.selfship/config.yml`, and rewrites `dist/selfship` plus `~/.selfship/hooks/selfship-bridge` after each successful build. Leave it running while you edit. Ctrl-C stops it. The boot service stays off until `selfship start`.
 
 ### First-time setup
 
 ```bash
 # 1. Run init (discovers tools, installs hooks, writes config.yml).
 #    MCP entries are written once the server is listening, or by the next start.
-./dist/aptsy init
+./dist/selfship init
 
 # 2. Install the bridge binary (needed for Cursor, Codex, Hermes, Goose, OpenHands hooks)
-cp dist/aptsy-bridge ~/.aptsy/hooks/aptsy-bridge
-chmod +x ~/.aptsy/hooks/aptsy-bridge
+cp dist/selfship-bridge ~/.selfship/hooks/selfship-bridge
+chmod +x ~/.selfship/hooks/selfship-bridge
 
 # 3. Start the daemon
 make run
-# or: ./dist/aptsy start
+# or: ./dist/selfship start
 
 # 4. Verify
-./dist/aptsy status
+./dist/selfship status
 ```
 
-Config is written to `~/.aptsy/config.yml`. SQLite data at `~/.aptsy/ingest_data/aptsy.db`.
+Config is written to `~/.selfship/config.yml`. SQLite data at `~/.selfship/ingest_data/selfship.db`.
 
 ### Running on custom ports (dev)
 
 ```bash
-./dist/aptsy start \
+./dist/selfship start \
   -webserver-addr=127.0.0.1:9000 \
   -mcp-addr=127.0.0.1:9001 \
-  -data-dir /tmp/aptsy-dev
+  -data-dir /tmp/selfship-dev
 ```
 
 ### Tests
@@ -206,21 +206,21 @@ make clean       # rm -rf dist
 
 ### Uninstall
 
-`aptsy uninstall` removes the boot service, Aptsy hook and MCP entries, `~/.aptsy`, the log file, and the `aptsy` binary. It asks for confirmation unless `--yes` is passed. The public installer runs that command.
+`selfship uninstall` removes the boot service, Selfship hook and MCP entries, `~/.selfship`, the log file, and the `selfship` binary. It asks for confirmation unless `--yes` is passed. The public installer runs that command.
 
 macOS and Linux:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/selfship-ai/aptsy/main/install.sh | bash -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/selfship-ai/selfship/main/install.sh | bash -s -- --uninstall
 ```
 
 Windows (PowerShell):
 
 ```powershell
-$env:APTSY_UNINSTALL = '1'; irm https://raw.githubusercontent.com/selfship-ai/aptsy/main/install.ps1 | iex
+$env:SELFSHIP_UNINSTALL = '1'; irm https://raw.githubusercontent.com/selfship-ai/selfship/main/install.ps1 | iex
 ```
 
-Hook files for other tools are edited in place. Entries that mention `aptsy-bridge`, the Claude Code webhook, or the `aptsy` MCP server are removed. The rest of those configs stay.
+Hook files for other tools are edited in place. Entries that mention `selfship-bridge`, the Claude Code webhook, or the `selfship` MCP server are removed. The rest of those configs stay.
 
 ## Versioning
 
@@ -228,7 +228,7 @@ Version is managed via the `VERSION` file in the repo root .
 
 - **Dev builds** (no git tag): `0.1.0-g<commit>[-dirty]`
 - **Tag builds**: `git tag v0.1.0` → clean version `0.1.0`
-- **CI release**: every push to `main` runs the tests and builds every OS/arch target. If `selfship-ai/aptsy` has no release for `v<VERSION>` yet, GoReleaser publishes one there and the commit is tagged `v<VERSION>` here. Otherwise the run stops after the build.
+- **CI release**: every push to `main` runs the tests and builds every OS/arch target. If this repository has no release for `v<VERSION>` yet, the commit is tagged `v<VERSION>` and GoReleaser publishes the release here. Otherwise the run stops after the build.
 
 Release workflow: bump `VERSION` in a pull request and merge it.
 
@@ -244,7 +244,7 @@ Pull requests run the same tests and the same cross-platform build, without publ
 ### GitHub Releases
 
 1. Bump `VERSION` and merge it to `main` (see above). Do not push `v*` tags by hand.
-2. The Release workflow runs GoReleaser and publishes `aptsy` plus `aptsy-bridge` for linux/darwin/windows (amd64 + arm64) to [selfship-ai/aptsy releases](https://github.com/selfship-ai/aptsy/releases). The secret `SS_GH_RELEASE_TOKEN` must be a fine-grained token with Contents read and write on that repository only.
+2. The Release workflow runs GoReleaser and publishes `selfship` plus `selfship-bridge` for linux/darwin/windows (amd64 + arm64) to [selfship-ai/selfship releases](https://github.com/selfship-ai/selfship/releases). The workflow's own `GITHUB_TOKEN` publishes it; no extra secret is needed.
 
 Local snapshot build (needs [GoReleaser](https://goreleaser.com/install/) installed):
 
@@ -263,12 +263,12 @@ GOOS=linux GOARCH=amd64 make build
 
 ```
 cmd/
-  aptsy/             # CLI: init, start, stop, uninstall, status, sync, dev
-  aptsy-bridge/     # Cross-platform bridge binary for tool hooks
+  selfship/             # CLI: init, start, stop, uninstall, status, sync, dev
+  selfship-bridge/     # Cross-platform bridge binary for tool hooks
 
 internal/              # the daemon; not importable by other modules
   app/                 # orchestrates webserver + MCP
-  auth/                # aptsy login, credentials
+  auth/                # selfship login, credentials
   config/              # flags + env + config.yml
   webserver/           # hook ingestion, raw events, spool replay, local UI
   mcp/                 # session and message inspect
@@ -291,3 +291,9 @@ pkg/                   # importable by other modules, including the hosted servi
 - **Add a tool extractor**: implement `extract.Extractor` in `pkg/extract/`, register in `GetExtractor()`
 - **Add an MCP tool**: register in `internal/mcp/server.go` inside `registerTools()`
 - **Wire webserver events**: use `webserver.NewEventBus()` — `Subscribe(event, handler)` and `Publish(ctx, evt)`
+
+## Rename from Aptsy
+
+Selfship was called Aptsy. The first `selfship` command on a machine with `~/.aptsy` (except `version`, `help`, and `uninstall`) moves it into `~/.selfship`, keeping anything `~/.selfship` already has. It then points hook commands at `selfship-bridge`, renames the `aptsy` MCP entry to `selfship`, and renames the `# aptsy …` blocks in Codex, Hermes, and Goose config, the Goose plugin folder, and the installer's PATH comment. Other settings in those files are left alone. `aptsy.db` is renamed to `selfship.db` when the database is opened. `selfship start` removes the Aptsy boot service (`aptsy.service`, `ai.aptsy.daemon`) and stops a daemon recorded in `aptsy.pid`. `selfship uninstall` removes both names. `SELFSHIP_*` variables fall back to their `APTSY_*` spelling.
+
+The hosted service keeps its Aptsy names for now: `aptsy.selfship.ai`, the `X-Aptsy-*` headers, and `APTSY_INGEST_KEY`/`APTSY_INGEST_URL` set by its cloud hook script.

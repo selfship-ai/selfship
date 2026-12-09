@@ -11,7 +11,7 @@ import (
 	"github.com/selfship-ai/selfship/pkg/inference"
 )
 
-// Client reloads ~/.aptsy/config.yml when it changes, so the UI and init
+// Client reloads ~/.selfship/config.yml when it changes, so the UI and init
 // apply on the next call without a daemon restart.
 type Client struct {
 	mu    sync.Mutex

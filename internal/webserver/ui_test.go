@@ -280,7 +280,7 @@ func TestSettingsPage(t *testing.T) {
 	if !strings.Contains(body, `#settings-evaluation`) {
 		t.Fatalf("settings section nav missing Evaluation anchor:\n%s", body)
 	}
-	if !strings.Contains(body, `hx-boost="false"`) || !strings.Contains(body, "github.com/selfship-ai/aptsy/issues") {
+	if !strings.Contains(body, `hx-boost="false"`) || !strings.Contains(body, "github.com/selfship-ai/selfship/issues") {
 		t.Fatal("help link missing or not opted out of htmx boost")
 	}
 	if !strings.Contains(body, `id="command" readonly`) || strings.Contains(body, `name="command"`) {
@@ -334,7 +334,7 @@ func TestRefreshAgentModelsCanBeSaved(t *testing.T) {
 	binDir := t.TempDir()
 	script := `#!/usr/bin/env python3
 import json, os, sys
-open(os.environ["APTSY_TEST_ARGV"], "a").write(os.environ.get("CURSOR_API_KEY", "") + "\n")
+open(os.environ["SELFSHIP_TEST_ARGV"], "a").write(os.environ.get("CURSOR_API_KEY", "") + "\n")
 while True:
     line = sys.stdin.readline()
     if not line:
@@ -349,7 +349,7 @@ while True:
         print(json.dumps({"jsonrpc":"2.0","id":i,"result":{"sessionId":"s1","models":{"availableModels":[{"modelId":"composer-2.5[fast=false]","name":"composer-2.5"}]}}}), flush=True)
 `
 	logPath := filepath.Join(binDir, "keylog")
-	t.Setenv("APTSY_TEST_ARGV", logPath)
+	t.Setenv("SELFSHIP_TEST_ARGV", logPath)
 	path := filepath.Join(binDir, "cursor-agent")
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -472,7 +472,7 @@ func TestSettingsSave(t *testing.T) {
 	if ct := bad.Header().Get("Content-Type"); !strings.Contains(ct, "text/html") {
 		t.Fatalf("error content type = %q", ct)
 	}
-	if _, err := os.Stat(filepath.Join(home, ".aptsy", "evaluation_api_key")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(home, ".selfship", "evaluation_api_key")); !os.IsNotExist(err) {
 		t.Fatal("invalid endpoint wrote an API key")
 	}
 
@@ -521,7 +521,7 @@ func TestSettingsSave(t *testing.T) {
 	if endpoint.Code != http.StatusSeeOther {
 		t.Fatalf("endpoint save status = %d body=%s", endpoint.Code, endpoint.Body.String())
 	}
-	text, err := os.ReadFile(filepath.Join(home, ".aptsy", "config.yml"))
+	text, err := os.ReadFile(filepath.Join(home, ".selfship", "config.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -552,11 +552,11 @@ func TestSettingsSave(t *testing.T) {
 func TestSettingsRoundTrip(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	path := filepath.Join(home, ".aptsy", "config.yml")
+	path := filepath.Join(home, ".selfship", "config.yml")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	seed := "version: 1\nnote: keep-me\n\nwebserver:\n  addr: 127.0.0.1:45117\n  data_dir: /tmp/aptsy-data\n\nmcp:\n  addr: 127.0.0.1:45118\n\ntools:\n  cursor:\n    enabled: true\n    home: /tmp/cursor\n    hook_type: bridge\n\nlearn_enabled: false\nobsidian_vault: /vault\nevidence_enabled: true\nexport_enabled: true\ngithub:\n  repos:\n    - acme/widgets\n"
+	seed := "version: 1\nnote: keep-me\n\nwebserver:\n  addr: 127.0.0.1:45117\n  data_dir: /tmp/selfship-data\n\nmcp:\n  addr: 127.0.0.1:45118\n\ntools:\n  cursor:\n    enabled: true\n    home: /tmp/cursor\n    hook_type: bridge\n\nlearn_enabled: false\nobsidian_vault: /vault\nevidence_enabled: true\nexport_enabled: true\ngithub:\n  repos:\n    - acme/widgets\n"
 	if err := os.WriteFile(path, []byte(seed), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -587,7 +587,7 @@ func TestSettingsRoundTrip(t *testing.T) {
 
 	saved := localPost(t, h, "/settings", url.Values{
 		"webserver_addr": {"127.0.0.1:46000"},
-		"data_dir":       {"/tmp/aptsy-data"},
+		"data_dir":       {"/tmp/selfship-data"},
 		"mcp_addr":       {"127.0.0.1:46001"},
 		"log_json":       {"0", "1"},
 		"tool_name":      {"cursor"},
@@ -643,11 +643,11 @@ func TestSettingsRoundTrip(t *testing.T) {
 func TestSettingsSaveKeepsFileWhenEvaluationIsRejected(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	path := filepath.Join(home, ".aptsy", "config.yml")
+	path := filepath.Join(home, ".selfship", "config.yml")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	seed := "version: 1\nnote: keep-me\nwebserver:\n  addr: 127.0.0.1:45117\n  data_dir: /tmp/aptsy-data\nmcp:\n  addr: 127.0.0.1:45118\nlearn_enabled: true\n"
+	seed := "version: 1\nnote: keep-me\nwebserver:\n  addr: 127.0.0.1:45117\n  data_dir: /tmp/selfship-data\nmcp:\n  addr: 127.0.0.1:45118\nlearn_enabled: true\n"
 	if err := os.WriteFile(path, []byte(seed), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -660,7 +660,7 @@ func TestSettingsSaveKeepsFileWhenEvaluationIsRejected(t *testing.T) {
 
 	rec := localPost(t, h, "/settings", url.Values{
 		"webserver_addr":   {"127.0.0.1:46020"},
-		"data_dir":         {"/tmp/aptsy-data"},
+		"data_dir":         {"/tmp/selfship-data"},
 		"mcp_addr":         {"127.0.0.1:45118"},
 		"log_json":         {"0"},
 		"mode":             {"tool"},

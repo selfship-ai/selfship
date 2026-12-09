@@ -12,40 +12,35 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/selfship-ai/selfship/internal/envname"
 )
 
 const (
 	defaultIssuer = "https://clerk.selfship.ai"
 	defaultAPI    = "https://aptsy.selfship.ai"
-	// publishedCLIClientID is the public "Aptsy CLI" OAuth client.
-	// APTSY_CLI_CLIENT_ID overrides it. The client secret is not in this repo.
+	// publishedCLIClientID is the public "Selfship CLI" OAuth client.
+	// SELFSHIP_CLI_CLIENT_ID overrides it. The client secret is not in this repo.
 	publishedCLIClientID = "swMWICAMv5e9OR3o"
 )
 
-// Endpoints are the Clerk and Aptsy URLs the CLI talks to.
+// Endpoints are the Clerk and Selfship URLs the CLI talks to.
 type Endpoints struct {
 	Issuer   string
 	API      string
 	ClientID string
 }
 
-// FromEnv reads APTSY_ISSUER, APTSY_API_URL, and APTSY_CLI_CLIENT_ID.
+// FromEnv reads SELFSHIP_ISSUER, SELFSHIP_API_URL, and SELFSHIP_CLI_CLIENT_ID.
 func FromEnv() Endpoints {
 	return Endpoints{
-		Issuer:   envOr("APTSY_ISSUER", defaultIssuer),
-		API:      envOr("APTSY_API_URL", defaultAPI),
-		ClientID: envOr("APTSY_CLI_CLIENT_ID", publishedCLIClientID),
+		Issuer:   envname.Or("ISSUER", defaultIssuer),
+		API:      envname.Or("API_URL", defaultAPI),
+		ClientID: envname.Or("CLI_CLIENT_ID", publishedCLIClientID),
 	}
 }
 
-func envOr(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return fallback
-}
-
-// Credentials is ~/.aptsy/credentials.json. Tokens are never logged.
+// Credentials is ~/.selfship/credentials.json. Tokens are never logged.
 type Credentials struct {
 	Issuer        string    `json:"issuer"`
 	ClientID      string    `json:"client_id"`
@@ -67,7 +62,7 @@ func (c Credentials) SignedIn() bool {
 
 // Path is the credential file for a home directory.
 func Path(home string) string {
-	return filepath.Join(home, ".aptsy", "credentials.json")
+	return filepath.Join(home, ".selfship", "credentials.json")
 }
 
 // Load reads the credential file. A missing file is ErrNotSignedIn.
@@ -88,7 +83,7 @@ func Load(home string) (Credentials, error) {
 
 // Save writes the credential file as mode 0600.
 func Save(home string, c Credentials) error {
-	dir := filepath.Join(home, ".aptsy")
+	dir := filepath.Join(home, ".selfship")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
@@ -131,7 +126,7 @@ func LoginRequired() bool { return loginRequired == "true" }
 func RequireFile(home string) error {
 	if _, err := os.Stat(Path(home)); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("%w. Create a free account at %s if you have not already, then run: aptsy login", ErrNotSignedIn, defaultAPI)
+			return fmt.Errorf("%w. Create a free account at %s if you have not already, then run: selfship login", ErrNotSignedIn, defaultAPI)
 		}
 		return err
 	}
@@ -156,7 +151,7 @@ func SignedOutNotice(home string) string {
 	if _, err := os.Stat(Path(home)); err == nil || !errors.Is(err, os.ErrNotExist) {
 		return ""
 	}
-	return fmt.Sprintf("Not signed in. Chats are captured and kept on this machine. Run aptsy login to also use the hosted service at %s.", defaultAPI)
+	return fmt.Sprintf("Not signed in. Chats are captured and kept on this machine. Run selfship login to also use the hosted service at %s.", defaultAPI)
 }
 
 // Summary is safe to print. It does not include tokens.
@@ -167,9 +162,9 @@ func Summary(c Credentials) string {
 			reason = "signed out"
 		}
 		if c.Email != "" {
-			return fmt.Sprintf("account: signed out (%s) — was %s. Local capture continues. Run aptsy login.", reason, c.Email)
+			return fmt.Sprintf("account: signed out (%s) — was %s. Local capture continues. Run selfship login.", reason, c.Email)
 		}
-		return fmt.Sprintf("account: signed out (%s). Local capture continues. Run aptsy login.", reason)
+		return fmt.Sprintf("account: signed out (%s). Local capture continues. Run selfship login.", reason)
 	}
 	if c.Email == "" && c.AccessToken == "" {
 		return "account: credential file is unreadable or empty"
@@ -178,7 +173,7 @@ func Summary(c Credentials) string {
 	case "suspended":
 		return fmt.Sprintf("account: %s is suspended. Local capture continues. Cloud features are off until the account is active.", c.Email)
 	case "not_enrolled":
-		return fmt.Sprintf("account: %s is not set up on Aptsy yet. Run aptsy login. Local capture continues.", c.Email)
+		return fmt.Sprintf("account: %s is not set up on Selfship yet. Run selfship login. Local capture continues.", c.Email)
 	}
 	until := ""
 	if !c.ExpiresAt.IsZero() {

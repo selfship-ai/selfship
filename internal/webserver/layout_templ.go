@@ -8,7 +8,7 @@ package webserver
 import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
-const helpIssuesURL = "https://github.com/selfship-ai/aptsy/issues"
+const helpIssuesURL = "https://github.com/selfship-ai/selfship/issues"
 
 func shell(title string, activeNav string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
@@ -44,7 +44,7 @@ func shell(title string, activeNav string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</title><link rel=\"stylesheet\" href=\"/static/app.css\"><style>\n\t\t\t\t[hidden] { display: none !important; }\n\t\t\t</style><script src=\"/static/htmx.min.js\"></script></head><body hx-boost=\"true\" class=\"app-body\"><input type=\"checkbox\" id=\"nav-toggle\" class=\"nav-toggle\" aria-hidden=\"true\"><div class=\"app-frame\"><aside class=\"app-sidebar\" aria-label=\"Primary\"><div class=\"app-sidebar-brand\"><a href=\"/\" class=\"app-logo\"><span class=\"app-logo-mark\" aria-hidden=\"true\">A</span> <span class=\"app-logo-text\">Aptsy</span></a></div><nav class=\"app-sidebar-nav\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</title><link rel=\"stylesheet\" href=\"/static/app.css\"><style>\n\t\t\t\t[hidden] { display: none !important; }\n\t\t\t</style><script src=\"/static/htmx.min.js\"></script></head><body hx-boost=\"true\" class=\"app-body\"><input type=\"checkbox\" id=\"nav-toggle\" class=\"nav-toggle\" aria-hidden=\"true\"><div class=\"app-frame\"><aside class=\"app-sidebar\" aria-label=\"Primary\"><div class=\"app-sidebar-brand\"><a href=\"/\" class=\"app-logo\"><span class=\"app-logo-mark\" aria-hidden=\"true\">A</span> <span class=\"app-logo-text\">Selfship</span></a></div><nav class=\"app-sidebar-nav\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -102,7 +102,7 @@ func shell(title string, activeNav string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "</div></aside><label for=\"nav-toggle\" class=\"app-sidebar-scrim\" aria-label=\"Close menu\"></label><div class=\"app-main\"><header class=\"app-mobile-bar\"><label for=\"nav-toggle\" class=\"app-menu-btn\" aria-label=\"Open menu\"><span aria-hidden=\"true\"></span> <span aria-hidden=\"true\"></span> <span aria-hidden=\"true\"></span></label> <span class=\"app-mobile-title\">Aptsy</span></header><div class=\"app-content\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "</div></aside><label for=\"nav-toggle\" class=\"app-sidebar-scrim\" aria-label=\"Close menu\"></label><div class=\"app-main\"><header class=\"app-mobile-bar\"><label for=\"nav-toggle\" class=\"app-menu-btn\" aria-label=\"Open menu\"><span aria-hidden=\"true\"></span> <span aria-hidden=\"true\"></span> <span aria-hidden=\"true\"></span></label> <span class=\"app-mobile-title\">Selfship</span></header><div class=\"app-content\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -181,14 +181,14 @@ func sidebarAccount(meta SidebarMeta) templ.Component {
 			}
 		}
 		if meta.Version != "" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<p class=\"app-sidebar-account-line app-sidebar-account-version\">Aptsy ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<p class=\"app-sidebar-account-line app-sidebar-account-version\">Selfship ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var7 string
 			templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(meta.Version)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webserver/layout.templ`, Line: 92, Col: 87}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webserver/layout.templ`, Line: 92, Col: 90}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 			if templ_7745c5c3_Err != nil {
@@ -564,7 +564,7 @@ func sessionsView(page sessionsPage) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = shell("Sessions · Aptsy", "sessions").Render(templ.WithChildren(ctx, templ_7745c5c3_Var14), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = shell("Sessions · Selfship", "sessions").Render(templ.WithChildren(ctx, templ_7745c5c3_Var14), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

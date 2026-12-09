@@ -6,7 +6,7 @@ import (
 )
 
 // Scripts and services often run with stdin from /dev/null, which is a character
-// device. It must not count as a person at the terminal, or aptsy login waits out
+// device. It must not count as a person at the terminal, or selfship login waits out
 // the device code with nobody to finish it.
 func TestDevNullIsNotATerminal(t *testing.T) {
 	f, err := os.Open(os.DevNull)

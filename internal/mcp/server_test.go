@@ -10,7 +10,7 @@ import (
 )
 
 func TestRegisteredTools(t *testing.T) {
-	srv := mcpserver.NewMCPServer("aptsy", "test", mcpserver.WithToolCapabilities(true))
+	srv := mcpserver.NewMCPServer("selfship", "test", mcpserver.WithToolCapabilities(true))
 	New("127.0.0.1:0", slog.Default()).registerTools(srv)
 
 	var names []string

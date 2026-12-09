@@ -24,25 +24,28 @@ import (
 	"github.com/selfship-ai/selfship/internal/version"
 )
 
-const serviceEnv = "APTSY_SERVICE"
+const serviceEnv = "SELFSHIP_SERVICE"
+
+// legacyName is the name boot services and binaries had before the Aptsy rename.
+const legacyName = "aptsy"
 
 func serviceLogPath(goos, home string) string {
 	switch goos {
 	case "darwin":
-		return filepath.Join(home, "Library", "Logs", "aptsy.log")
+		return filepath.Join(home, "Library", "Logs", "selfship.log")
 	case "windows":
 		base := os.Getenv("LOCALAPPDATA")
 		if base == "" {
 			base = filepath.Join(home, "AppData", "Local")
 		}
-		return filepath.Join(base, "aptsy", "aptsy.log")
+		return filepath.Join(base, "selfship", "selfship.log")
 	default:
-		return filepath.Join("/var/log/aptsy", "aptsy.log")
+		return filepath.Join("/var/log/selfship", "selfship.log")
 	}
 }
 
 func userStateLogPath(home string) string {
-	return filepath.Join(home, ".local", "state", "aptsy", "aptsy.log")
+	return filepath.Join(home, ".local", "state", "selfship", "selfship.log")
 }
 
 func runDev() int {
@@ -52,14 +55,14 @@ func runDev() int {
 		return 2
 	}
 	logger := newLogger(cfg.LogJSON)
-	logger.Info("starting aptsy dev",
+	logger.Info("starting selfship dev",
 		"version", version.Version,
 		"commit", version.Commit,
 		"data_dir", cfg.DataDir,
 		"web", cfg.WebServerAddr,
 	)
-	fmt.Fprintf(os.Stderr, "aptsy dev  http://%s  data %s\n", cfg.WebServerAddr, cfg.DataDir)
-	fmt.Fprintln(os.Stderr, "Boot service is not running this process. Bring it back later with: aptsy start")
+	fmt.Fprintf(os.Stderr, "selfship dev  http://%s  data %s\n", cfg.WebServerAddr, cfg.DataDir)
+	fmt.Fprintln(os.Stderr, "Boot service is not running this process. Bring it back later with: selfship start")
 
 	if err := acquirePID(); err != nil {
 		logger.Error("pid file", "error", err)
@@ -71,22 +74,22 @@ func runDev() int {
 	defer stop()
 
 	if err := app.Run(ctx, cfg, logger); err != nil {
-		logger.Error("aptsy exited with error", "error", err)
+		logger.Error("selfship exited with error", "error", err)
 		return 1
 	}
-	logger.Info("aptsy dev stopped")
+	logger.Info("selfship dev stopped")
 	return 0
 }
 
 func runService() int {
 	if os.Getenv(serviceEnv) != "1" {
-		fmt.Fprintln(os.Stderr, "aptsy runs in the background. Use aptsy start.")
+		fmt.Fprintln(os.Stderr, "selfship runs in the background. Use selfship start.")
 		return 2
 	}
 	// Rewrite retired listener ports before they are read. The parent start
 	// command does this too; boot runs this process directly.
 	if err := initpkg.RetargetLegacyListeners(); err != nil {
-		fmt.Fprintf(os.Stderr, "aptsy: %v\n", err)
+		fmt.Fprintf(os.Stderr, "selfship: %v\n", err)
 		return 1
 	}
 	cfg, err := config.Parse(os.Args[2:])
@@ -96,7 +99,7 @@ func runService() int {
 	}
 	home, _ := os.UserHomeDir()
 	if _, err := auth.CheckAccount(home); err != nil {
-		fmt.Fprintf(os.Stderr, "aptsy: %v\n", err)
+		fmt.Fprintf(os.Stderr, "selfship: %v\n", err)
 		return 1
 	}
 	_, logPath := readServiceMode()
@@ -104,12 +107,12 @@ func runService() int {
 		logPath = serviceLogPath(runtime.GOOS, home)
 	}
 	if err := redirectLogs(logPath); err != nil {
-		fmt.Fprintf(os.Stderr, "aptsy: log file: %v\n", err)
+		fmt.Fprintf(os.Stderr, "selfship: log file: %v\n", err)
 		return 1
 	}
 
 	logger := newLogger(cfg.LogJSON)
-	logger.Info("starting aptsy",
+	logger.Info("starting selfship",
 		"version", version.Version,
 		"commit", version.Commit,
 		"built", version.Date,
@@ -126,10 +129,10 @@ func runService() int {
 	defer stop()
 
 	if err := app.Run(ctx, cfg, logger); err != nil {
-		logger.Error("aptsy exited with error", "error", err)
+		logger.Error("selfship exited with error", "error", err)
 		return 1
 	}
-	logger.Info("aptsy stopped cleanly")
+	logger.Info("selfship stopped cleanly")
 	return 0
 }
 
@@ -172,7 +175,7 @@ func waitHealthy(addr, logPath string, logOffset int64, noted *bool) error {
 			return errors.New(msg)
 		}
 		if noted != nil && !*noted && time.Since(started) > 3*time.Second {
-			fmt.Fprintln(os.Stderr, "aptsy is opening its database. A large database can take a minute.")
+			fmt.Fprintln(os.Stderr, "selfship is opening its database. A large database can take a minute.")
 			*noted = true
 		}
 		time.Sleep(300 * time.Millisecond)
@@ -233,7 +236,7 @@ func startupFailure(chunk string) string {
 		}
 		switch {
 		case strings.Contains(line, "database is locked") || strings.Contains(line, "SQLITE_BUSY"):
-			found = "the database is locked by another process. Close any other aptsy or sqlite session using the Aptsy database, then start again."
+			found = "the database is locked by another process. Close any other selfship or sqlite session using the Selfship database, then start again."
 		case strings.Contains(line, "disk image is malformed") || strings.Contains(line, "SQLITE_CORRUPT"):
 			found = "the database is corrupt."
 		case strings.Contains(line, "database or disk is full") || strings.Contains(line, "SQLITE_FULL"):
@@ -312,7 +315,7 @@ func linuxUnit(bin, username, home string, args []string) string {
 	execStart := quoteExec(append([]string{bin, "run"}, args...)...)
 	return strings.TrimSpace(fmt.Sprintf(`
 [Unit]
-Description=Aptsy
+Description=Selfship
 After=network-online.target
 Wants=network-online.target
 
@@ -335,7 +338,7 @@ func linuxUserUnit(bin, home string, args []string) string {
 	execStart := quoteExec(append([]string{bin, "run"}, args...)...)
 	return strings.TrimSpace(fmt.Sprintf(`
 [Unit]
-Description=Aptsy
+Description=Selfship
 After=network-online.target
 
 [Service]
@@ -364,7 +367,7 @@ func darwinPlist(bin, username, home, logPath string, args []string) string {
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>ai.aptsy.daemon</string>
+  <string>ai.selfship.daemon</string>
   <key>UserName</key>
   <string>%s</string>
   <key>ProgramArguments</key>
@@ -394,7 +397,7 @@ func fileExists(path string) bool {
 }
 
 func serviceModePath() string {
-	return filepath.Join(initpkg.AptsyHome(), "service.mode")
+	return filepath.Join(initpkg.SelfshipHome(), "service.mode")
 }
 
 func writeServiceMode(mode, logPath string) error {
@@ -459,13 +462,13 @@ func writeTemp(pattern, body string) (string, error) {
 }
 
 func announceStarted(logPath string) {
-	fmt.Printf("aptsy started in the background.\nlog: %s\nIt will start again when the machine boots.\n", logPath)
+	fmt.Printf("selfship started in the background.\nlog: %s\nIt will start again when the machine boots.\n", logPath)
 }
 
 func announceStopped() {
-	fmt.Println("aptsy stopped.")
+	fmt.Println("selfship stopped.")
 	if runtime.GOOS == "windows" {
-		fmt.Println("Run aptsy start again after you sign in.")
+		fmt.Println("Run selfship start again after you sign in.")
 		return
 	}
 	fmt.Println("It will start again when the machine boots.")
@@ -481,7 +484,7 @@ func stopBackground() error {
 	}
 	if err := stopRecordedProcess(); err != nil {
 		if os.IsNotExist(err) {
-			fmt.Println("aptsy is not running.")
+			fmt.Println("selfship is not running.")
 			return nil
 		}
 		return err

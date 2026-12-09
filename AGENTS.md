@@ -1,17 +1,17 @@
-# AGENTS.md — aptsy
+# AGENTS.md — selfship
 
 > Guide for AI agents working in this repository. Read this first.
 
-## What is Aptsy?
+## What is Selfship?
 
-Aptsy (`aptsy`) is a **single-binary Go daemon** that runs local services in one OS process:
+Selfship (`selfship`) is a **single-binary Go daemon** that runs local services in one OS process:
 
 1. **WebServer** (`127.0.0.1:45117`) — receives local HTTP events (tool hook ingestion)
 2. **MCP** (`127.0.0.1:45118/mcp`) — MCP server over streamable HTTP (session and message inspect tools)
 
-Aptsy captures agent chats and keeps an evaluation runtime (see Build & Run) that can call an installed agent or an OpenAI-compatible endpoint. The playbook pipeline (episodes, signals, reflections, bullets, credit, retrieval, promotion, and its job queue) was removed in migration 7.
+Selfship captures agent chats and keeps an evaluation runtime (see Build & Run) that can call an installed agent or an OpenAI-compatible endpoint. The playbook pipeline (episodes, signals, reflections, bullets, credit, retrieval, promotion, and its job queue) was removed in migration 7.
 
-This repository is the open-source local app. The hosted Aptsy service lives in a private repository and imports the packages under `pkg/` as a Go module.
+This repository is the open-source local app. The hosted Selfship service lives in a private repository and imports the packages under `pkg/` as a Go module.
 
 ## Module & Toolchain
 
@@ -28,17 +28,17 @@ This repository is the open-source local app. The hosted Aptsy service lives in 
 
 ```
 cmd/
-  aptsy/main.go           # CLI: init|start|stop|uninstall|status|sync|dev|version
-  aptsy-bridge/main.go    # Hook bridge with spool-on-failure
+  selfship/main.go           # CLI: init|start|stop|uninstall|status|sync|dev|version
+  selfship-bridge/main.go    # Hook bridge with spool-on-failure
 
 internal/                   # The daemon. Not importable by other modules.
   app/app.go                # Orchestrator — webserver+MCP
-  auth/                     # aptsy login (OAuth device grant), credentials
+  auth/                     # selfship login (OAuth device grant), credentials
   config/config.go          # Flags + env + config.yml
   webserver/server.go       # Hook ingestion, raw events, spool replay, local UI
   mcp/server.go             # MCP tools (session and message inspect)
   evaluation/               # Evaluation runtime settings: ACP agents, agent CLIs, OpenAI-compatible endpoint
-  init/                     # aptsy init: hook and MCP setup per agent
+  init/                     # selfship init: hook and MCP setup per agent
 
 pkg/                        # Public API, also used by the hosted service. Keep changes compatible.
   storage/                  # Migrations, sessions/messages, raw events, watermarks
@@ -52,7 +52,7 @@ pkg/                        # Public API, also used by the hosted service. Keep 
 
 ## What is `internal/` and `pkg/`?
 
-In Go, `internal/` is a **language-enforced visibility boundary**: only this module can import it. `pkg/` is importable by other modules, and the hosted Aptsy service does import it. Treat exported names in `pkg/` as an API: tag a release when they change, and do not move a package between `internal/` and `pkg/` without checking who imports it.
+In Go, `internal/` is a **language-enforced visibility boundary**: only this module can import it. `pkg/` is importable by other modules, and the hosted Selfship service does import it. Treat exported names in `pkg/` as an API: tag a release when they change, and do not move a package between `internal/` and `pkg/` without checking who imports it.
 
 ### `pkg/sync/cursor/` — Cursor Chat Extraction
 
@@ -84,12 +84,12 @@ What each extractor keeps:
 
 Anything that reads the dialogue should count `user_text` and `assistant_text`, not raw rows. A burst of tool blocks cannot hide the last spoken turn, and tool output is not a human correction.
 
-Migration 4 labels older flattened rows with a `kind` and builds `payload`. It does not split them. `aptsy sync --rebuild` deletes those messages and extracts again from the tool's local store. It does not invent tool or thinking text that was never stored. Provider-redacted thinking is stored only as the tool recorded it.
+Migration 4 labels older flattened rows with a `kind` and builds `payload`. It does not split them. `selfship sync --rebuild` deletes those messages and extracts again from the tool's local store. It does not invent tool or thinking text that was never stored. Provider-redacted thinking is stored only as the tool recorded it.
 
 ## Build & Run
 
 ```bash
-make build       # builds dist/aptsy + dist/aptsy-bridge
+make build       # builds dist/selfship + dist/selfship-bridge
 make run         # build + run the daemon
 make test        # go test ./...
 make tidy        # go mod tidy
@@ -100,20 +100,20 @@ make clean       # rm -rf dist
 |------|-----|---------|-------------|
 | `-webserver-addr` | `WEBSERVER_ADDR` | `127.0.0.1:45117` | WebServer listen address |
 | `-mcp-addr` | `MCP_ADDR` | `127.0.0.1:45118` | MCP listen address |
-| `-data-dir` | `APTSY_DATA_DIR` | `~/.aptsy/ingest_data` | SQLite data dir |
+| `-data-dir` | `SELFSHIP_DATA_DIR` | `~/.selfship/ingest_data` | SQLite data dir |
 | `-log-json` | `LOG_JSON` | `false` | Structured JSON logs |
 
-The evaluation runtime is chosen at `aptsy init` or in the local UI at `http://127.0.0.1:45117/settings` and stored under `evaluation:` in `~/.aptsy/config.yml`. A ready runtime is prompted over the Agent Client Protocol when its command speaks ACP (`cursor-agent acp`, `hermes-acp`, `opencode acp`, `goose acp`, and the Claude and Codex ACP adapters). After the session opens, the chosen model is applied with `session/set_config_option` when the runtime lists it, and otherwise with `session/set_model`. Claude Code and Codex fall back to their own CLIs with tools off or a read-only sandbox. Hermes, Goose, and OpenHands fall back to an OpenAI-compatible endpoint when that agent has one configured. Otherwise the user sets a base URL, model, and key, or any other ACP command. The endpoint key is written to `~/.aptsy/evaluation_api_key`, not into the yaml and not read from `OPENAI_API_KEY`. Cursor and Claude Code cannot use the desktop login from the system daemon, so Aptsy stores a Cursor API key at `~/.aptsy/evaluation_cursor_key` (`CURSOR_API_KEY`; a user key, or an Enterprise service account; on macOS also `AGENT_CLI_CREDENTIAL_STORE=file`, because `cursor-agent` otherwise keeps its session in the login keychain, which the daemon cannot open) and a Claude setup token at `~/.aptsy/evaluation_claude_key` (`CLAUDE_CODE_OAUTH_TOKEN`, or `ANTHROPIC_API_KEY` when the value starts with `sk-ant-api`). Skill discovery calls the saved runtime. The local daemon uses the saved runtime, and the hosted service configures its own. Codex uses its own `~/.codex/auth.json`; an expired login is reported as "run codex login". A saved model the agent's catalog does not list fails with a pointer to Refresh models, and after a refresh Settings offers only the catalog. Runtime calls set `APTSY_EVALUATION=1` so the hook bridge does not capture them, and ACP calls are not given files, a terminal, or MCP servers.
+The evaluation runtime is chosen at `selfship init` or in the local UI at `http://127.0.0.1:45117/settings` and stored under `evaluation:` in `~/.selfship/config.yml`. A ready runtime is prompted over the Agent Client Protocol when its command speaks ACP (`cursor-agent acp`, `hermes-acp`, `opencode acp`, `goose acp`, and the Claude and Codex ACP adapters). After the session opens, the chosen model is applied with `session/set_config_option` when the runtime lists it, and otherwise with `session/set_model`. Claude Code and Codex fall back to their own CLIs with tools off or a read-only sandbox. Hermes, Goose, and OpenHands fall back to an OpenAI-compatible endpoint when that agent has one configured. Otherwise the user sets a base URL, model, and key, or any other ACP command. The endpoint key is written to `~/.selfship/evaluation_api_key`, not into the yaml and not read from `OPENAI_API_KEY`. Cursor and Claude Code cannot use the desktop login from the system daemon, so Selfship stores a Cursor API key at `~/.selfship/evaluation_cursor_key` (`CURSOR_API_KEY`; a user key, or an Enterprise service account; on macOS also `AGENT_CLI_CREDENTIAL_STORE=file`, because `cursor-agent` otherwise keeps its session in the login keychain, which the daemon cannot open) and a Claude setup token at `~/.selfship/evaluation_claude_key` (`CLAUDE_CODE_OAUTH_TOKEN`, or `ANTHROPIC_API_KEY` when the value starts with `sk-ant-api`). Skill discovery calls the saved runtime. The local daemon uses the saved runtime, and the hosted service configures its own. Codex uses its own `~/.codex/auth.json`; an expired login is reported as "run codex login". A saved model the agent's catalog does not list fails with a pointer to Refresh models, and after a refresh Settings offers only the catalog. Runtime calls set `SELFSHIP_EVALUATION=1` so the hook bridge does not capture them, and ACP calls are not given files, a terminal, or MCP servers.
 
-Also: `APTSY_TOKEN`.
+Also: `SELFSHIP_TOKEN`.
 
 ## Architecture Notes
 
 - Services implement `service.Runner` and run under one `errgroup`.
-- Capture: hooks → bridge (spool on failure) → durable `raw_events` → atomic messages+watermark. The webserver replays `~/.aptsy/spool` into `raw_events` on start and retries events left at `accepted`. A failed ingest is retried at most 7 times, 30 seconds after the first failure and twice as long after each one after that. Then the event is quarantined (`retry limit`). An event whose transcript file does not exist is quarantined at once (`transcript missing`).
+- Capture: hooks → bridge (spool on failure) → durable `raw_events` → atomic messages+watermark. The webserver replays `~/.selfship/spool` into `raw_events` on start and retries events left at `accepted`. A failed ingest is retried at most 7 times, 30 seconds after the first failure and twice as long after each one after that. Then the event is quarantined (`retry limit`). An event whose transcript file does not exist is quarantined at once (`transcript missing`).
 - MCP tools: `ping`, `echo`, `list_sessions`, `get_messages`.
-- CLI: `aptsy login|logout|whoami`, `aptsy init|start|stop|uninstall|status`, `aptsy dev`, `aptsy sync [--rebuild]`, `aptsy analyse`. `analyse` asks the running daemon to look at chats now. `login` is an OAuth device grant against `https://clerk.selfship.ai`. A first `login` (or a visit to an account page) creates the Aptsy account; Clerk shows the Terms and Privacy Policy at sign-up, so there is no separate accept step. Background account checks and the hosted MCP never create one. With no browser and no terminal, `login` exits at once instead of waiting out the device code; `--no-browser` prints the link and waits. In release builds, `init`, `start`, and the boot service refuse when `~/.aptsy/credentials.json` is missing; GoReleaser sets `internal/auth.loginRequired=true` at link time. Builds from source leave it unset, so they print a notice and continue signed out. Keep that flag only in `.goreleaser.yaml`. After a credential file exists, the daemon keeps capturing even if the token expires or is revoked. `dev` does not require a login. `start` installs a boot service (systemd on Linux, launchd on macOS) and returns. `make dev` stops that service and runs a local build in the terminal against `~/.aptsy`, restarting when Go files change. `uninstall` removes that service, Aptsy's hook and MCP entries, `~/.aptsy`, logs, and the binary. Logs are `~/Library/Logs/aptsy.log` or `/var/log/aptsy/aptsy.log`.
-- CI/CD: `.github/workflows/ci.yml` runs on pull requests and is the first stage of `.github/workflows/release.yml`, which runs on every push to `main`. Both test, `make build`, and build every GoReleaser target as a snapshot. When `VERSION` names a version with no release on `selfship-ai/aptsy`, the release job tags `v<VERSION>` here and GoReleaser publishes the binaries to the public `selfship-ai/aptsy` releases, where `install.sh` and `install.ps1` live and download from. The secret `SS_GH_RELEASE_TOKEN` (Contents read and write on `selfship-ai/aptsy` only) writes that release.
+- CLI: `selfship login|logout|whoami`, `selfship init|start|stop|uninstall|status`, `selfship dev`, `selfship sync [--rebuild]`, `selfship analyse`. `analyse` asks the running daemon to look at chats now. `login` is an OAuth device grant against `https://clerk.selfship.ai`. A first `login` (or a visit to an account page) creates the Selfship account; Clerk shows the Terms and Privacy Policy at sign-up, so there is no separate accept step. Background account checks and the hosted MCP never create one. With no browser and no terminal, `login` exits at once instead of waiting out the device code; `--no-browser` prints the link and waits. In release builds, `init`, `start`, and the boot service refuse when `~/.selfship/credentials.json` is missing; GoReleaser sets `internal/auth.loginRequired=true` at link time. Builds from source leave it unset, so they print a notice and continue signed out. Keep that flag only in `.goreleaser.yaml`. After a credential file exists, the daemon keeps capturing even if the token expires or is revoked. `dev` does not require a login. `start` installs a boot service (systemd on Linux, launchd on macOS) and returns. `make dev` stops that service and runs a local build in the terminal against `~/.selfship`, restarting when Go files change. `uninstall` removes that service, Selfship's hook and MCP entries, `~/.selfship`, logs, and the binary. Logs are `~/Library/Logs/selfship.log` or `/var/log/selfship/selfship.log`.
+- CI/CD: `.github/workflows/ci.yml` runs on pull requests and is the first stage of `.github/workflows/release.yml`, which runs on every push to `main`. Both test, `make build`, and build every GoReleaser target as a snapshot. When `VERSION` names a version this repository has not released, the release job tags `v<VERSION>` and GoReleaser publishes the binaries as this repository's release, using the workflow's `GITHUB_TOKEN`. `install.sh` and `install.ps1` at the repository root download from there.
 
 ## Testing
 
@@ -128,11 +128,12 @@ Run all: `make test`.
 ## Extending
 
 - **Add an MCP tool:** `internal/mcp/server.go` `registerTools()`.
-- **Use the evaluation runtime:** `evaluation.NewClient()` reloads the saved choice when `config.yml` changes. Keep `APTSY_EVALUATION=1` on anything it spawns.
+- **Use the evaluation runtime:** `evaluation.NewClient()` reloads the saved choice when `config.yml` changes. Keep `SELFSHIP_EVALUATION=1` on anything it spawns.
 
 ## Conventions
 
 - Logging via `log/slog`. Secrets only via env.
-- Tool SQLite access is read-only (`?mode=ro`). The Aptsy database is read-write WAL with foreign keys.
+- Tool SQLite access is read-only (`?mode=ro`). The Selfship database is read-write WAL with foreign keys.
 - Model output is structured JSON; Go validates and applies it.
 - Error wrapping with `%w` throughout.
+- Selfship was called Aptsy. `internal/init/migrate.go` moves `~/.aptsy` and Aptsy hook and MCP entries onto Selfship names before most commands run, `pkg/storage` adopts `aptsy.db`, `selfship start` removes the Aptsy boot service, and uninstall removes both names. `internal/envname` reads `SELFSHIP_*` with an `APTSY_*` fallback. Hosted-service contracts keep the old names: `aptsy.selfship.ai`, `X-Aptsy-*` headers, `APTSY_INGEST_KEY`, `APTSY_INGEST_URL`.

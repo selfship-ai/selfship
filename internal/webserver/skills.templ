@@ -1,11 +1,11 @@
 package webserver
 
 templ skillsPageView(page skillsPage) {
-	@shell("Skills · Aptsy", "skills") {
+	@shell("Skills · Selfship", "skills") {
 		<div class="settings-page">
 			<header class="page-header">
 				<h1>Skills</h1>
-				<p class="page-lead">Patterns Aptsy noticed in your chats.</p>
+				<p class="page-lead">Patterns Selfship noticed in your chats.</p>
 			</header>
 			<form method="post" action="/skills/analyse" class="settings-form-actions">
 				<button class="settings-btn settings-btn--primary" type="submit">Analyse Now</button>
@@ -33,7 +33,7 @@ templ skillsPageView(page skillsPage) {
 			<div id="skill-lists">
 				<h2 class="settings-section-title">Proposed</h2>
 				if len(page.Proposed) == 0 {
-					<p class="empty-state">Aptsy looks at your chats every 6 hours. Nothing to review yet.</p>
+					<p class="empty-state">Selfship looks at your chats every 6 hours. Nothing to review yet.</p>
 				}
 				for _, skill := range page.Proposed {
 					@skillCard(skill, true)

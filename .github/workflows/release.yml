@@ -1,8 +1,9 @@
 name: Release
 
-# Every push to main is tested and built. When VERSION names a version that
-# selfship-ai/aptsy has not released yet, GoReleaser publishes it there, where
-# install.sh and install.ps1 download from, and v<VERSION> is tagged here.
+# Every push to main is tested and built. When VERSION names a version this
+# repository has not released yet, the commit is tagged v<VERSION> and
+# GoReleaser publishes the binaries as this repository's release, which
+# install.sh and install.ps1 download from.
 # To release: bump VERSION in a pull request and merge it.
 
 on:
@@ -33,7 +34,7 @@ jobs:
       - id: version
         name: Is VERSION already released?
         env:
-          GH_TOKEN: ${{ secrets.SS_GH_RELEASE_TOKEN || github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="$(tr -d '[:space:]' < VERSION)"
           if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
@@ -41,8 +42,8 @@ jobs:
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          if gh release view "v$VERSION" --repo selfship-ai/aptsy >/dev/null 2>&1; then
-            echo "v$VERSION is already released on selfship-ai/aptsy. Bump VERSION to release." >> "$GITHUB_STEP_SUMMARY"
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v$VERSION is already released. Bump VERSION to release." >> "$GITHUB_STEP_SUMMARY"
             echo "release=false" >> "$GITHUB_OUTPUT"
           else
             echo "Releasing v$VERSION." >> "$GITHUB_STEP_SUMMARY"
@@ -66,18 +67,9 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Check release token
-        env:
-          SS_GH_RELEASE_TOKEN: ${{ secrets.SS_GH_RELEASE_TOKEN }}
-        run: |
-          if [ -z "$SS_GH_RELEASE_TOKEN" ]; then
-            echo "Missing secret SS_GH_RELEASE_TOKEN on this repository."
-            echo "Create a fine-grained personal access token with Contents: Read and write on selfship-ai/aptsy only."
-            echo "Then run: gh secret set SS_GH_RELEASE_TOKEN --repo selfship-ai/selfship"
-            exit 1
-          fi
-
       - name: Tag this commit
+        # The tag is pushed before publishing, so the release is made from this
+        # commit even if main has moved on. A rerun reuses the tag.
         run: |
           if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
             if [ "$(git rev-list -n 1 "$TAG")" != "$GITHUB_SHA" ]; then
@@ -86,6 +78,7 @@ jobs:
             fi
           else
             git tag "$TAG" "$GITHUB_SHA"
+            git push origin "refs/tags/$TAG"
           fi
 
       - uses: goreleaser/goreleaser-action@v6
@@ -93,8 +86,4 @@ jobs:
           version: "~> v2"
           args: release --clean --parallelism 2
         env:
-          # Publishes to selfship-ai/aptsy, where the installers download from.
-          GITHUB_TOKEN: ${{ secrets.SS_GH_RELEASE_TOKEN }}
-
-      - name: Push tag
-        run: git push origin "refs/tags/$TAG"
+          GITHUB_TOKEN: ${{ github.token }}

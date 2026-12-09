@@ -11,7 +11,7 @@ import (
 // goos is replaced in tests.
 var goos = runtime.GOOS
 
-// NeedsAgentKey reports whether this runtime authenticates with a key Aptsy
+// NeedsAgentKey reports whether this runtime authenticates with a key Selfship
 // stores, instead of the desktop login keychain. The daemon is outside the
 // GUI login session, so Cursor and Claude cannot read that keychain.
 func NeedsAgentKey(id string) bool {
@@ -19,7 +19,7 @@ func NeedsAgentKey(id string) bool {
 }
 
 // AgentKeyFile is the credential file for a runtime that needs one.
-// The file is mode 0600 under ~/.aptsy and is never written into config.yml.
+// The file is mode 0600 under ~/.selfship and is never written into config.yml.
 func AgentKeyFile(id string) string {
 	var name string
 	switch id {
@@ -31,7 +31,7 @@ func AgentKeyFile(id string) string {
 		return ""
 	}
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".aptsy", name)
+	return filepath.Join(home, ".selfship", name)
 }
 
 // BlockedReason is the skills-page sentence when the chosen runtime has no

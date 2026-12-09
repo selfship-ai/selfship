@@ -41,7 +41,7 @@ func settingsPageView(page settingsPage) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"settings-page\"><div class=\"settings-layout\"><nav class=\"settings-nav\" aria-label=\"Settings sections\"><p class=\"settings-nav-heading\">Configure</p><a class=\"settings-nav-link\" href=\"#settings-account\">Account</a> <a class=\"settings-nav-link\" href=\"#settings-service\">Service</a> <a class=\"settings-nav-link\" href=\"#settings-tools\">Tools</a> <a class=\"settings-nav-link\" href=\"#settings-evaluation\">Evaluation</a></nav><div class=\"settings-main\"><header class=\"settings-page-header\"><h1>Settings</h1><p class=\"settings-page-lead\">Local daemon · stored in ~/.aptsy/config.yml</p></header><section class=\"settings-section\" id=\"settings-account\"><h2 class=\"settings-section-title\">Account</h2><div class=\"settings-card\"><p class=\"settings-card-desc\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"settings-page\"><div class=\"settings-layout\"><nav class=\"settings-nav\" aria-label=\"Settings sections\"><p class=\"settings-nav-heading\">Configure</p><a class=\"settings-nav-link\" href=\"#settings-account\">Account</a> <a class=\"settings-nav-link\" href=\"#settings-service\">Service</a> <a class=\"settings-nav-link\" href=\"#settings-tools\">Tools</a> <a class=\"settings-nav-link\" href=\"#settings-evaluation\">Evaluation</a></nav><div class=\"settings-main\"><header class=\"settings-page-header\"><h1>Settings</h1><p class=\"settings-page-lead\">Local daemon · stored in ~/.selfship/config.yml</p></header><section class=\"settings-section\" id=\"settings-account\"><h2 class=\"settings-section-title\">Account</h2><div class=\"settings-card\"><p class=\"settings-card-desc\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -69,7 +69,7 @@ func settingsPageView(page settingsPage) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if page.Saved {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<div role=\"alert\" class=\"settings-banner settings-banner--success\"><span>Saved. The evaluation model applies on its next call. Other settings apply the next time Aptsy starts.</span></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<div role=\"alert\" class=\"settings-banner settings-banner--success\"><span>Saved. The evaluation model applies on its next call. Other settings apply the next time Selfship starts.</span></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -186,7 +186,7 @@ func settingsPageView(page settingsPage) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if len(page.Tools) == 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<p class=\"settings-empty\">No tools in the config file yet. <code class=\"settings-code\">aptsy init</code> records the ones it finds.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<p class=\"settings-empty\">No tools in the config file yet. <code class=\"settings-code\">selfship init</code> records the ones it finds.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -607,13 +607,13 @@ func settingsPageView(page settingsPage) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 72, "\"></label><p class=\"settings-hint\">The key is stored in ~/.aptsy/evaluation_api_key, not in config.yml.</p><div class=\"settings-inline-actions\"><button type=\"button\" class=\"settings-btn settings-btn--secondary\" id=\"list-models\" hx-post=\"/settings/models\" hx-include=\"[name=base_url],[name=api_key],[name=openai_model]\" hx-target=\"#endpoint-note\" hx-swap=\"innerHTML\" hx-disabled-elt=\"this\" hx-on:htmx:before-request=\"document.getElementById('endpoint-note').textContent = 'Asking the endpoint…'\">List models</button><p class=\"settings-hint\" id=\"endpoint-note\"></p></div></div></div></section><div class=\"settings-form-actions\"><button class=\"settings-btn settings-btn--primary\" type=\"submit\">Save changes</button></div></form></div></div></div><script src=\"/static/settings.js\"></script>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 72, "\"></label><p class=\"settings-hint\">The key is stored in ~/.selfship/evaluation_api_key, not in config.yml.</p><div class=\"settings-inline-actions\"><button type=\"button\" class=\"settings-btn settings-btn--secondary\" id=\"list-models\" hx-post=\"/settings/models\" hx-include=\"[name=base_url],[name=api_key],[name=openai_model]\" hx-target=\"#endpoint-note\" hx-swap=\"innerHTML\" hx-disabled-elt=\"this\" hx-on:htmx:before-request=\"document.getElementById('endpoint-note').textContent = 'Asking the endpoint…'\">List models</button><p class=\"settings-hint\" id=\"endpoint-note\"></p></div></div></div></section><div class=\"settings-form-actions\"><button class=\"settings-btn settings-btn--primary\" type=\"submit\">Save changes</button></div></form></div></div></div><script src=\"/static/settings.js\"></script>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = shell("Settings · Aptsy", "settings").Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = shell("Settings · Selfship", "settings").Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

@@ -437,7 +437,7 @@ func (s *Server) replaySpool() {
 	if err != nil {
 		return
 	}
-	root := filepath.Join(home, ".aptsy", "spool")
+	root := filepath.Join(home, ".selfship", "spool")
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return
@@ -561,7 +561,7 @@ func (s *Server) watchHermes(ctx context.Context) {
 	}
 	hermes.Watch(ctx, hermes.Config{
 		Root:         hermes.DefaultRoot(),
-		BridgePath:   filepath.Join(home, ".aptsy", "hooks", "aptsy-bridge"),
+		BridgePath:   filepath.Join(home, ".selfship", "hooks", "selfship-bridge"),
 		RegistryPath: filepath.Join(s.store.DataDir(), "hermes_profiles.json"),
 		Logger:       s.logger,
 		Ingest: func(src hermes.SourceSession, h hermes.Home) error {

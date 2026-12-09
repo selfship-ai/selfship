@@ -103,7 +103,7 @@ func TestLoadNestedConfig(t *testing.T) {
 func TestLegacyListenersReadAsCurrentPorts(t *testing.T) {
 	home := t.TempDir()
 	path := home + "/config.yml"
-	body := []byte("# aptsy configuration\nversion: 1\nwebserver:\n  addr: 127.0.0.1:8787\n  data_dir: /data\nmcp:\n  addr: 127.0.0.1:8788\ntools:\n  cursor:\n    enabled: yes\n    home: /tmp/cursor\n    hook_type: bridge\n")
+	body := []byte("# selfship configuration\nversion: 1\nwebserver:\n  addr: 127.0.0.1:8787\n  data_dir: /data\nmcp:\n  addr: 127.0.0.1:8788\ntools:\n  cursor:\n    enabled: yes\n    home: /tmp/cursor\n    hook_type: bridge\n")
 	if err := os.WriteFile(path, body, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestLegacyListenersReadAsCurrentPorts(t *testing.T) {
 	if bytes.Contains(text, []byte("8787")) || bytes.Contains(text, []byte("8788")) {
 		t.Fatalf("retired ports were written back:\n%s", text)
 	}
-	if !bytes.Contains(text, []byte("# aptsy configuration")) || !bytes.Contains(text, []byte("enabled: true")) {
+	if !bytes.Contains(text, []byte("# selfship configuration")) || !bytes.Contains(text, []byte("enabled: true")) {
 		t.Fatalf("header or tool flag was dropped:\n%s", text)
 	}
 }

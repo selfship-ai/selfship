@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 )
 
-const launchdLabel = "ai.aptsy.daemon"
-const launchdPlist = "/Library/LaunchDaemons/ai.aptsy.daemon.plist"
+const launchdLabel = "ai.selfship.daemon"
+const launchdPlist = "/Library/LaunchDaemons/ai.selfship.daemon.plist"
 
 func startBackground(args []string) error {
 	u, err := currentUser()
@@ -28,7 +28,7 @@ func startBackground(args []string) error {
 	if err := sudo("-v"); err != nil {
 		return err
 	}
-	tmp, err := writeTemp("aptsy-*.plist", darwinPlist(exe, u.Username, u.HomeDir, logPath, args))
+	tmp, err := writeTemp("selfship-*.plist", darwinPlist(exe, u.Username, u.HomeDir, logPath, args))
 	if err != nil {
 		return err
 	}
@@ -45,7 +45,7 @@ func startBackground(args []string) error {
 	// A first install has nothing to unload. bootout prints "No such process"
 	// in that case, which looks like a failure even though start continues.
 	if launchdServiceLoaded() {
-		fmt.Fprintln(os.Stderr, "Replacing the running Aptsy service.")
+		fmt.Fprintln(os.Stderr, "Replacing the running Selfship service.")
 		_ = sudo("launchctl", "bootout", "system/"+launchdLabel)
 	}
 	logOffset := logLen(logPath)
@@ -104,4 +104,30 @@ func stopService() (bool, error) {
 	}
 	announceStopped()
 	return true, nil
+}
+
+const legacyLaunchdLabel = "ai." + legacyName + ".daemon"
+const legacyLaunchdPlist = "/Library/LaunchDaemons/" + legacyLaunchdLabel + ".plist"
+
+// removeLegacyService removes the launchd job an Aptsy install registered,
+// so it does not hold the listen ports. It does nothing when there is none.
+func removeLegacyService() error {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	if fileExists(legacyLaunchdPlist) {
+		fmt.Fprintln(os.Stderr, "Removing the Aptsy boot service.")
+		if err := sudo("-v"); err != nil {
+			return err
+		}
+		if exec.Command("launchctl", "print", "system/"+legacyLaunchdLabel).Run() == nil {
+			_ = sudo("launchctl", "bootout", "system/"+legacyLaunchdLabel)
+		}
+		if err := sudo("rm", "-f", legacyLaunchdPlist); err != nil {
+			return err
+		}
+	}
+	_ = os.Remove(filepath.Join(home, "Library", "Logs", legacyName+".log"))
+	return nil
 }

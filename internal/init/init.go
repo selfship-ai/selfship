@@ -22,7 +22,7 @@ type Tool struct {
 	Enabled  bool
 }
 
-// SupportedTools is the list of all tools Aptsy can integrate with.
+// SupportedTools is the list of all tools Selfship can integrate with.
 var SupportedTools = []string{"claude_code", "cursor", "codex", "hermes", "goose", "openhands"}
 
 // Discover scans common paths and returns installed tools.
@@ -77,15 +77,15 @@ func toolHome(name, home string) string {
 	return ""
 }
 
-// AptsyHome returns ~/.aptsy.
-func AptsyHome() string {
+// SelfshipHome returns ~/.selfship.
+func SelfshipHome() string {
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".aptsy")
+	return filepath.Join(home, ".selfship")
 }
 
 // ConfigYAML generates the config file content.
 func ConfigYAML(tools []Tool, webserverAddr, mcpAddr, dataDir string) string {
-	s := fmt.Sprintf(`# aptsy configuration
+	s := fmt.Sprintf(`# selfship configuration
 version: 1
 
 webserver:
@@ -105,9 +105,9 @@ tools:
 	return s
 }
 
-// WriteConfig writes the config.yml to ~/.aptsy/config.yml
+// WriteConfig writes the config.yml to ~/.selfship/config.yml
 func WriteConfig(tools []Tool, webserverAddr, mcpAddr, dataDir string) error {
-	dir := AptsyHome()
+	dir := SelfshipHome()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -117,7 +117,7 @@ func WriteConfig(tools []Tool, webserverAddr, mcpAddr, dataDir string) error {
 
 // InstallHooks installs hook configurations for each enabled tool.
 func InstallHooks(tools []Tool, webserverAddr, bridgePath string) error {
-	hooksDir := filepath.Join(AptsyHome(), "hooks")
+	hooksDir := filepath.Join(SelfshipHome(), "hooks")
 	if err := os.MkdirAll(hooksDir, 0o755); err != nil {
 		return err
 	}
@@ -257,7 +257,7 @@ func installHermesHook(t Tool, bridgePath string) error {
 
 func installGooseHook(t Tool, bridgePath string) error {
 	home, _ := os.UserHomeDir()
-	pluginDir := filepath.Join(home, ".agents", "plugins", "aptsy")
+	pluginDir := filepath.Join(home, ".agents", "plugins", "selfship")
 	hooksPath := filepath.Join(pluginDir, "hooks", "hooks.json")
 	hookJSON := map[string]any{
 		"hooks": map[string]any{
@@ -294,10 +294,10 @@ func installOpenHandsHook(t Tool, bridgePath string) error {
 	})
 }
 
-// ConfiguredTools reads the tools aptsy init wrote to ~/.aptsy/config.yml.
+// ConfiguredTools reads the tools selfship init wrote to ~/.selfship/config.yml.
 // A missing file returns an empty list. mcpAddr defaults to 127.0.0.1:45118.
 func ConfiguredTools() (mcpAddr string, tools []Tool, err error) {
-	data, err := os.ReadFile(filepath.Join(AptsyHome(), "config.yml"))
+	data, err := os.ReadFile(filepath.Join(SelfshipHome(), "config.yml"))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return "", nil, nil
@@ -332,7 +332,7 @@ func ConfiguredTools() (mcpAddr string, tools []Tool, err error) {
 	return mcpAddr, tools, nil
 }
 
-// RetargetLegacyListeners rewrites Aptsy hook and MCP URLs from the old
+// RetargetLegacyListeners rewrites Selfship hook and MCP URLs from the old
 // 8787/8788 defaults onto the current ports. The server is already listening
 // when this runs, so clients reconnect to a live port.
 func RetargetLegacyListeners() error {
@@ -341,7 +341,7 @@ func RetargetLegacyListeners() error {
 		return err
 	}
 	paths := []string{
-		filepath.Join(AptsyHome(), "config.yml"),
+		filepath.Join(SelfshipHome(), "config.yml"),
 		filepath.Join(home, ".claude", "settings.json"),
 		filepath.Join(home, ".claude.json"),
 		filepath.Join(home, ".cursor", "mcp.json"),
@@ -437,7 +437,7 @@ func InstallMCPConfig(tools []Tool, mcpAddr string) error {
 			// ~/.claude.json — mcpServers
 			home, _ := os.UserHomeDir()
 			path := filepath.Join(home, ".claude.json")
-			if err := mergeMCPServer(path, "aptsy", map[string]any{
+			if err := mergeMCPServer(path, "selfship", map[string]any{
 				"url": fmt.Sprintf("http://%s/mcp", mcpAddr),
 			}); err != nil {
 				return fmt.Errorf("install claude_code mcp: %w", err)
@@ -445,7 +445,7 @@ func InstallMCPConfig(tools []Tool, mcpAddr string) error {
 		case "cursor":
 			home, _ := os.UserHomeDir()
 			path := filepath.Join(home, ".cursor", "mcp.json")
-			if err := mergeMCPServer(path, "aptsy", map[string]any{
+			if err := mergeMCPServer(path, "selfship", map[string]any{
 				"url": fmt.Sprintf("http://%s/mcp", mcpAddr),
 			}); err != nil {
 				return fmt.Errorf("install cursor mcp: %w", err)
@@ -454,10 +454,10 @@ func InstallMCPConfig(tools []Tool, mcpAddr string) error {
 			// Codex uses TOML — append to config.toml
 			home, _ := os.UserHomeDir()
 			path := filepath.Join(home, ".codex", "config.toml")
-			entry := fmt.Sprintf("\n# aptsy mcp\n[mcp_servers.aptsy]\nurl = \"http://%s/mcp\"\n", mcpAddr)
+			entry := fmt.Sprintf("\n# selfship mcp\n[mcp_servers.selfship]\nurl = \"http://%s/mcp\"\n", mcpAddr)
 			data, _ := os.ReadFile(path)
 			content := string(data)
-			if !contains(content, "aptsy mcp") {
+			if !contains(content, "selfship mcp") {
 				if err := writeAtomic(path, []byte(content+entry), 0o644); err != nil {
 					return fmt.Errorf("install codex mcp: %w", err)
 				}
@@ -465,10 +465,10 @@ func InstallMCPConfig(tools []Tool, mcpAddr string) error {
 		case "hermes":
 			home, _ := os.UserHomeDir()
 			path := filepath.Join(home, ".hermes", "config.yaml")
-			entry := fmt.Sprintf("\n# aptsy mcp\nmcp_servers:\n  aptsy:\n    url: \"http://%s/mcp\"\n", mcpAddr)
+			entry := fmt.Sprintf("\n# selfship mcp\nmcp_servers:\n  selfship:\n    url: \"http://%s/mcp\"\n", mcpAddr)
 			data, _ := os.ReadFile(path)
 			content := string(data)
-			if !contains(content, "aptsy mcp") {
+			if !contains(content, "selfship mcp") {
 				if err := writeAtomic(path, []byte(content+entry), 0o644); err != nil {
 					return fmt.Errorf("install hermes mcp: %w", err)
 				}
@@ -476,10 +476,10 @@ func InstallMCPConfig(tools []Tool, mcpAddr string) error {
 		case "goose":
 			home, _ := os.UserHomeDir()
 			path := filepath.Join(home, ".config", "goose", "config.yaml")
-			entry := fmt.Sprintf("\n# aptsy mcp\nextensions:\n  aptsy:\n    url: \"http://%s/mcp\"\n", mcpAddr)
+			entry := fmt.Sprintf("\n# selfship mcp\nextensions:\n  selfship:\n    url: \"http://%s/mcp\"\n", mcpAddr)
 			data, _ := os.ReadFile(path)
 			content := string(data)
-			if !contains(content, "aptsy mcp") {
+			if !contains(content, "selfship mcp") {
 				if err := writeAtomic(path, []byte(content+entry), 0o644); err != nil {
 					return fmt.Errorf("install goose mcp: %w", err)
 				}
@@ -510,8 +510,13 @@ func mergeMCPServer(path, name string, server map[string]any) error {
 	if err != nil {
 		return err
 	}
-	// Rename into place so a client never reads a half-written config.
-	return writeAtomic(path, data, 0o644)
+	// Rename into place so a client never reads a half-written config. Keep the
+	// file's mode: ~/.claude.json is usually private to the user.
+	mode := os.FileMode(0o644)
+	if info, err := os.Stat(path); err == nil {
+		mode = info.Mode().Perm()
+	}
+	return writeAtomic(path, data, mode)
 }
 
 func writeAtomic(path string, data []byte, mode os.FileMode) error {
@@ -519,7 +524,7 @@ func writeAtomic(path string, data []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(dir, ".aptsy-*")
+	f, err := os.CreateTemp(dir, ".selfship-*")
 	if err != nil {
 		return err
 	}

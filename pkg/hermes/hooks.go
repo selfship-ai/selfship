@@ -15,7 +15,7 @@ import (
 // a turn, while the session is still open.
 var hookEvents = []string{"on_session_end", "post_llm_call"}
 
-// InstallAll writes the Aptsy hook and allowlist entry into every ready home.
+// InstallAll writes the Selfship hook and allowlist entry into every ready home.
 func InstallAll(root, bridgePath string) error {
 	for _, h := range Discover(root) {
 		if err := InstallHome(h, bridgePath); err != nil {
@@ -55,8 +55,8 @@ func ensureHooks(path, command string) error {
 	return os.WriteFile(path, []byte(next), 0o644)
 }
 
-// rewriteBridgeCommands points existing Aptsy and leftover sslearn hook lines
-// at command. Other hook commands in the file stay as they are.
+// rewriteBridgeCommands points existing Selfship hook lines, and leftover Aptsy
+// and sslearn ones, at command. Other hook commands in the file stay as they are.
 func rewriteBridgeCommands(content, command string) string {
 	quoted := strconv.Quote(command)
 	lines := strings.Split(content, "\n")
@@ -64,7 +64,7 @@ func rewriteBridgeCommands(content, command string) string {
 		if !strings.Contains(line, "command:") {
 			continue
 		}
-		if !strings.Contains(line, "aptsy-bridge") && !strings.Contains(line, "sslearn-bridge") {
+		if !strings.Contains(line, "selfship-bridge") && !strings.Contains(line, "aptsy-bridge") && !strings.Contains(line, "sslearn-bridge") {
 			continue
 		}
 		idx := strings.Index(line, "command:")
@@ -81,7 +81,7 @@ func ensureHookEvent(content, event, command string) string {
 	lines := strings.Split(content, "\n")
 	hooksAt, sectionEnd := hooksSection(lines)
 	if hooksAt < 0 {
-		block := "\n# aptsy hooks\nhooks:\n  " + event + ":\n" + item + "\n"
+		block := "\n# selfship hooks\nhooks:\n  " + event + ":\n" + item + "\n"
 		if strings.HasSuffix(content, "\n") || content == "" {
 			return content + strings.TrimPrefix(block, "\n")
 		}

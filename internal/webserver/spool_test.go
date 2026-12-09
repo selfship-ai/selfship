@@ -14,7 +14,7 @@ import (
 func TestReplaySpoolQueuesHookPayloads(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	dir := filepath.Join(home, ".aptsy", "spool", "claude_code")
+	dir := filepath.Join(home, ".selfship", "spool", "claude_code")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

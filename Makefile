@@ -1,8 +1,8 @@
 .PHONY: build run dev test lint tidy clean release release-snapshot ui
 
-BINARY := aptsy
-BRIDGE := aptsy-bridge
-MAIN   := ./cmd/aptsy
+BINARY := selfship
+BRIDGE := selfship-bridge
+MAIN   := ./cmd/selfship
 DIST   := dist
 
 # Version: read from VERSION file (single source of truth).
@@ -26,12 +26,12 @@ LDFLAGS := -s -w \
 
 build: ui
 	go build -ldflags "$(LDFLAGS)" -o $(DIST)/$(BINARY) $(MAIN)
-	go build -ldflags "$(LDFLAGS)" -o $(DIST)/$(BRIDGE) ./cmd/aptsy-bridge
+	go build -ldflags "$(LDFLAGS)" -o $(DIST)/$(BRIDGE) ./cmd/selfship-bridge
 
 run: build
 	./$(DIST)/$(BINARY) start
 
-# Rebuilds dist/aptsy on change and restarts it against ~/.aptsy.
+# Rebuilds dist/selfship on change and restarts it against ~/.selfship.
 dev:
 	./scripts/dev.sh
 

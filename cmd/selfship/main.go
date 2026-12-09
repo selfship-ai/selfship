@@ -30,6 +30,13 @@ func main() {
 	}
 
 	switch os.Args[1] {
+	case "version", "help", "-h", "--help", "uninstall":
+	default:
+		// Before anything reads ~/.selfship, move an install from before the rename.
+		migrateLegacyInstall()
+	}
+
+	switch os.Args[1] {
 	case "init":
 		if code := checkAccount(); code != 0 {
 			os.Exit(code)
@@ -61,7 +68,7 @@ func main() {
 	case "analyse", "analyze":
 		os.Exit(runAnalyse())
 	case "version":
-		fmt.Printf("aptsy %s (commit %s, built %s)\n", version.Version, version.Commit, version.Date)
+		fmt.Printf("selfship %s (commit %s, built %s)\n", version.Version, version.Commit, version.Date)
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -74,45 +81,45 @@ func main() {
 func usage() {
 	loginUsage := "Sign in to the hosted service with a browser. Optional in this build"
 	accountUsage := `An account is optional in this build. Without one, chats are captured and
-kept on this machine, and the local UI and MCP server work. aptsy login adds
+kept on this machine, and the local UI and MCP server work. selfship login adds
 the hosted service. A signed-in daemon keeps capturing if the token expires.`
 	if auth.LoginRequired() {
 		loginUsage = "Sign in with a browser. Required before init and start"
 		accountUsage = `A credential file must exist before init or start. After that the daemon keeps
-capturing even if the token expires. aptsy dev does not require a login.`
+capturing even if the token expires. selfship dev does not require a login.`
 	}
-	fmt.Fprintf(os.Stderr, `aptsy — local agent chat capture daemon
+	fmt.Fprintf(os.Stderr, `selfship — local agent chat capture daemon
 
 Usage:
-  aptsy login    %s
+  selfship login    %s
                  --if-needed   skip the browser when this machine is already signed in
-  aptsy logout   Revoke the Aptsy login on this machine
-  aptsy whoami   Show the signed-in account. --verify asks aptsy.selfship.ai
-  aptsy init     Discover tools, install hooks, write config, and import previous chats
-  aptsy start    Start the daemon in the background, and start it on boot
-  aptsy dev      Run in this terminal against ~/.aptsy, without the boot service
-  aptsy stop      Stop the daemon until the next boot or aptsy start
-  aptsy uninstall Remove the boot service, hooks, data, and the aptsy command
-  aptsy status    Check daemon health
-  aptsy sync     Backfill sessions from tool stores
+  selfship logout   Revoke the Selfship login on this machine
+  selfship whoami   Show the signed-in account. --verify asks aptsy.selfship.ai
+  selfship init     Discover tools, install hooks, write config, and import previous chats
+  selfship start    Start the daemon in the background, and start it on boot
+  selfship dev      Run in this terminal against ~/.selfship, without the boot service
+  selfship stop      Stop the daemon until the next boot or selfship start
+  selfship uninstall Remove the boot service, hooks, data, and the selfship command
+  selfship status    Check daemon health
+  selfship sync     Backfill sessions from tool stores
                  --rebuild   delete stored messages and re-read each tool's local store
                  --tool NAME limit sync or rebuild to one tool
-  aptsy analyse  Look at your chats now and propose skills
-  aptsy version  Print version info
+  selfship analyse  Look at your chats now and propose skills
+  selfship version  Print version info
 
 %s
 
 Flags (for start):
   -webserver-addr ADDR   Webserver listen address (default 127.0.0.1:45117)
   -mcp-addr ADDR         MCP listen address (default 127.0.0.1:45118)
-  -data-dir DIR          Data directory (default ~/.aptsy/ingest_data)
+  -data-dir DIR          Data directory (default ~/.selfship/ingest_data)
   -log-json              Emit structured JSON logs
   -insecure-allow-remote Allow non-loopback binds
 `, loginUsage, accountUsage)
 }
 
 func runInit() int {
-	fmt.Println("aptsy init — discovering installed tools...")
+	fmt.Println("selfship init — discovering installed tools...")
 
 	tools := initpkg.Discover()
 	if len(tools) == 0 {
@@ -155,8 +162,8 @@ func runInit() int {
 	home, _ := os.UserHomeDir()
 	webserverAddr := "127.0.0.1:45117"
 	mcpAddr := "127.0.0.1:45118"
-	dataDir := filepath.Join(home, ".aptsy", "ingest_data")
-	bridgePath := filepath.Join(home, ".aptsy", "hooks", "aptsy-bridge")
+	dataDir := filepath.Join(home, ".selfship", "ingest_data")
+	bridgePath := filepath.Join(home, ".selfship", "hooks", "selfship-bridge")
 
 	fmt.Println("\nInstalling hooks...")
 	if err := initpkg.InstallHooks(enabledTools, webserverAddr, bridgePath); err != nil {
@@ -175,7 +182,7 @@ func runInit() int {
 		fmt.Fprintf(os.Stderr, "Error saving evaluation model: %v\n", err)
 		return 1
 	}
-	fmt.Printf("  Config written to ~/.aptsy/config.yml\n")
+	fmt.Printf("  Config written to ~/.selfship/config.yml\n")
 
 	// Tool clients connect as soon as their MCP config changes. Write those
 	// entries only after the server is answering, so the first connection works.
@@ -186,8 +193,8 @@ func runInit() int {
 	}
 	if !installed {
 		fmt.Println("\nHooks and config are in place.")
-		fmt.Println("MCP entries are written after aptsy is running, so clients do not connect early.")
-		fmt.Println("Run 'aptsy start'. It adds those entries once the server is up.")
+		fmt.Println("MCP entries are written after selfship is running, so clients do not connect early.")
+		fmt.Println("Run 'selfship start'. It adds those entries once the server is up.")
 	} else {
 		fmt.Println("  MCP entries installed.")
 	}
@@ -250,16 +257,16 @@ func importPreviousChats(dataDir string, tools []initpkg.Tool) {
 		fmt.Fprintf(os.Stderr, "skill discovery: %v\n", err)
 		return
 	}
-	fmt.Println("Skill discovery will run when Aptsy is running.")
+	fmt.Println("Skill discovery will run when Selfship is running.")
 }
 
 func promptEvaluation(reader *bufio.Reader, dataDir string, prev evaluation.Settings) error {
 	extra := sessionModels(dataDir)
 	if fi, err := os.Stdin.Stat(); err != nil || fi.Mode()&os.ModeCharDevice == 0 {
-		return keepEvaluation(prev, "  Evaluation model skipped. Set it in the Aptsy UI at http://127.0.0.1:45117/settings")
+		return keepEvaluation(prev, "  Evaluation model skipped. Set it in the Selfship UI at http://127.0.0.1:45117/settings")
 	}
 	fmt.Println("\nEvaluation model")
-	fmt.Println("  Aptsy runs its own model calls through the runtime you choose here.")
+	fmt.Println("  Selfship runs its own model calls through the runtime you choose here.")
 	fmt.Println("  [1] An installed agent")
 	fmt.Println("  [2] An OpenAI-compatible endpoint")
 	fmt.Println("  [3] Skip for now")
@@ -270,7 +277,7 @@ func promptEvaluation(reader *bufio.Reader, dataDir string, prev evaluation.Sett
 	}
 	switch choice {
 	case "3", "s", "skip":
-		return keepEvaluation(prev, "  Evaluation model skipped. Set it later in the Aptsy UI.")
+		return keepEvaluation(prev, "  Evaluation model skipped. Set it later in the Selfship UI.")
 	case "2":
 		return promptOpenAI(reader, prev)
 	default:
@@ -377,13 +384,13 @@ func promptAgentCredential(reader *bufio.Reader, id string) error {
 		if saved {
 			fmt.Print("Cursor API key is saved. Press enter to keep it, or paste a new one: ")
 		} else {
-			fmt.Print("Cursor API key (Dashboard → API Keys, or an Enterprise service account). Stored in ~/.aptsy/evaluation_cursor_key: ")
+			fmt.Print("Cursor API key (Dashboard → API Keys, or an Enterprise service account). Stored in ~/.selfship/evaluation_cursor_key: ")
 		}
 	case "claude_code":
 		if saved {
 			fmt.Print("Claude setup token is saved. Press enter to keep it, or paste a new one: ")
 		} else {
-			fmt.Print("Claude setup token (run: claude setup-token). Stored in ~/.aptsy/evaluation_claude_key: ")
+			fmt.Print("Claude setup token (run: claude setup-token). Stored in ~/.selfship/evaluation_claude_key: ")
 		}
 	}
 	key := trim(readLine(reader))
@@ -408,7 +415,7 @@ func promptOpenAI(reader *bufio.Reader, prev evaluation.Settings) error {
 	if model == "" {
 		return fmt.Errorf("choose a model for the endpoint")
 	}
-	fmt.Print("API key (stored in ~/.aptsy/evaluation_api_key, not in config.yml): ")
+	fmt.Print("API key (stored in ~/.selfship/evaluation_api_key, not in config.yml): ")
 	key := trim(readLine(reader))
 	settings := prev
 	settings.Mode = evaluation.ModeOpenAI
@@ -451,22 +458,28 @@ func readLine(reader *bufio.Reader) string {
 func runStart() int {
 	for _, arg := range os.Args[2:] {
 		if arg == "--foreground" || arg == "-foreground" || arg == "--fg" {
-			fmt.Fprintln(os.Stderr, "aptsy start runs in the background and starts again when the machine boots.")
+			fmt.Fprintln(os.Stderr, "selfship start runs in the background and starts again when the machine boots.")
 			return 2
 		}
 	}
 	// The service reads config.yml as soon as it starts. Retire the old
 	// listener ports before that read, so it binds the addresses start waits on.
 	if err := initpkg.RetargetLegacyListeners(); err != nil {
-		fmt.Fprintf(os.Stderr, "aptsy: %v\n", err)
+		fmt.Fprintf(os.Stderr, "selfship: %v\n", err)
 		return 1
 	}
+	// An Aptsy service from before the rename would hold the listen ports.
+	if err := removeLegacyService(); err != nil {
+		fmt.Fprintf(os.Stderr, "selfship: removing the Aptsy service: %v\n", err)
+		return 1
+	}
+	stopLegacyProcess()
 	if err := startBackground(os.Args[2:]); err != nil {
-		fmt.Fprintf(os.Stderr, "aptsy: %v\n", err)
+		fmt.Fprintf(os.Stderr, "selfship: %v\n", err)
 		return 1
 	}
 	if err := installMCPAfterStart(); err != nil {
-		fmt.Fprintf(os.Stderr, "aptsy: %v\n", err)
+		fmt.Fprintf(os.Stderr, "selfship: %v\n", err)
 		return 1
 	}
 	return 0
@@ -662,7 +675,7 @@ func runAnalyse() int {
 	}
 	resp, err := client.Post(fmt.Sprintf("http://%s/skills/analyse", cfg.WebServerAddr), "", nil)
 	if err != nil {
-		fmt.Println("Skill discovery will run when Aptsy is running.")
+		fmt.Println("Skill discovery will run when Selfship is running.")
 		return 0
 	}
 	defer resp.Body.Close()
@@ -680,7 +693,7 @@ func requestSkillDiscovery(store *storage.Store) {
 		fmt.Fprintf(os.Stderr, "skill discovery: %v\n", err)
 		return
 	}
-	fmt.Println("Skill discovery will run when Aptsy is running.")
+	fmt.Println("Skill discovery will run when Selfship is running.")
 }
 
 func syncHermes(store *storage.Store) (int, error) {
@@ -690,7 +703,7 @@ func syncHermes(store *storage.Store) (int, error) {
 	}
 	res, err := hermes.Reconcile(hermes.Config{
 		Root:         hermes.DefaultRoot(),
-		BridgePath:   filepath.Join(home, ".aptsy", "hooks", "aptsy-bridge"),
+		BridgePath:   filepath.Join(home, ".selfship", "hooks", "selfship-bridge"),
 		RegistryPath: filepath.Join(store.DataDir(), "hermes_profiles.json"),
 		Ingest: func(src hermes.SourceSession, h hermes.Home) error {
 			_, err := extract.Commit(store, src.ToStorage(h))
@@ -759,4 +772,16 @@ func parseNums(s string) map[int]bool {
 		}
 	}
 	return result
+}
+
+// migrateLegacyInstall moves ~/.aptsy and Aptsy hook entries onto Selfship
+// names. A failure is reported but does not stop the command.
+func migrateLegacyInstall() {
+	notes, err := initpkg.MigrateFromAptsy()
+	for _, n := range notes {
+		fmt.Fprintf(os.Stderr, "selfship: %s\n", n)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "selfship: moving the Aptsy install to Selfship: %v\n", err)
+	}
 }

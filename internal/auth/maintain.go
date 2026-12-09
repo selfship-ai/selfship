@@ -39,7 +39,7 @@ func maintainOnce(ctx context.Context, home string, ep Endpoints, logger *slog.L
 	if !current.ExpiresAt.After(now().Add(12 * time.Hour)) {
 		updated, err := Refresh(ctx, home, ep)
 		if err == ErrSignedOut {
-			logger.Info("signed out: run aptsy login")
+			logger.Info("signed out: run selfship login")
 			return nil
 		}
 		if err != nil {

@@ -28,43 +28,50 @@ func runUninstall() int {
 		return 0
 	}
 
-	fmt.Println("Stopping Aptsy and removing the boot service...")
+	fmt.Println("Stopping Selfship and removing the boot service...")
 	if err := removeService(); err != nil {
-		fmt.Fprintf(os.Stderr, "aptsy: %v\n", err)
+		fmt.Fprintf(os.Stderr, "selfship: %v\n", err)
 		return 1
 	}
+	if err := removeLegacyService(); err != nil {
+		fmt.Fprintf(os.Stderr, "selfship: %v\n", err)
+		return 1
+	}
+	stopLegacyProcess()
 	if err := stopRecordedProcess(); err != nil && !os.IsNotExist(err) {
-		fmt.Fprintf(os.Stderr, "aptsy: %v\n", err)
+		fmt.Fprintf(os.Stderr, "selfship: %v\n", err)
 		return 1
 	}
 
 	home, err := os.UserHomeDir()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "aptsy: %v\n", err)
+		fmt.Fprintf(os.Stderr, "selfship: %v\n", err)
 		return 1
 	}
 	fmt.Println("Removing hook and MCP entries...")
 	for _, warning := range initpkg.RemoveInstalledConfig(home) {
-		fmt.Fprintf(os.Stderr, "aptsy: %s\n", warning)
+		fmt.Fprintf(os.Stderr, "selfship: %s\n", warning)
 	}
 
-	fmt.Println("Removing the aptsy command...")
+	fmt.Println("Removing the selfship command...")
 	if err := removeBinaries(home); err != nil {
-		fmt.Fprintf(os.Stderr, "aptsy: %v\n", err)
+		fmt.Fprintf(os.Stderr, "selfship: %v\n", err)
 		return 1
 	}
 
-	fmt.Println("Removing ~/.aptsy ...")
-	if err := os.RemoveAll(initpkg.AptsyHome()); err != nil {
-		fmt.Fprintf(os.Stderr, "aptsy: %v\n", err)
-		return 1
+	fmt.Println("Removing ~/.selfship ...")
+	for _, dir := range []string{initpkg.SelfshipHome(), initpkg.LegacyHome()} {
+		if err := os.RemoveAll(dir); err != nil {
+			fmt.Fprintf(os.Stderr, "selfship: %v\n", err)
+			return 1
+		}
 	}
-	fmt.Println("Aptsy has been uninstalled.")
+	fmt.Println("Selfship has been uninstalled.")
 	return 0
 }
 
 func confirmUninstall() bool {
-	fmt.Fprint(os.Stderr, "Uninstall Aptsy? This removes the boot service, hooks, ~/.aptsy, and the aptsy command. [y/N]: ")
+	fmt.Fprint(os.Stderr, "Uninstall Selfship? This removes the boot service, hooks, ~/.selfship, and the selfship command. [y/N]: ")
 	reader := bufio.NewReader(os.Stdin)
 	if !stdinIsTerminal() {
 		tty, err := os.Open("/dev/tty")
@@ -104,12 +111,15 @@ func samePath(a, b string) bool {
 }
 
 func binaryPaths(home, exe string) []string {
-	paths := []string{
-		"/usr/local/bin/aptsy",
-		filepath.Join(home, ".local", "bin", "aptsy"),
-	}
-	if runtime.GOOS == "windows" {
-		paths = append(paths, filepath.Join(home, ".local", "bin", "aptsy.exe"))
+	var paths []string
+	for _, name := range []string{"selfship", legacyName} {
+		paths = append(paths,
+			"/usr/local/bin/"+name,
+			filepath.Join(home, ".local", "bin", name),
+		)
+		if runtime.GOOS == "windows" {
+			paths = append(paths, filepath.Join(home, ".local", "bin", name+".exe"))
+		}
 	}
 	if exe != "" {
 		paths = append(paths, exe)

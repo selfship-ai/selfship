@@ -131,7 +131,7 @@ func runCLIOnce(ctx context.Context, id, bin, model, system, user string) (strin
 		ctx, cancel = context.WithTimeout(ctx, cliTimeout)
 		defer cancel()
 	}
-	dir, err := os.MkdirTemp("", "aptsy-eval-")
+	dir, err := os.MkdirTemp("", "selfship-eval-")
 	if err != nil {
 		return "", err
 	}
@@ -182,8 +182,8 @@ func runCLIOnce(ctx context.Context, id, bin, model, system, user string) (strin
 	return text, nil
 }
 
-// claudeSettings turns off hooks for the evaluation call. Aptsy's own Stop
-// hook is an HTTP hook, so APTSY_EVALUATION cannot suppress it, and the
+// claudeSettings turns off hooks for the evaluation call. Selfship's own Stop
+// hook is an HTTP hook, so SELFSHIP_EVALUATION cannot suppress it, and the
 // session is not persisted, so a captured hook would point at no transcript.
 const claudeSettings = `{"disableAllHooks":true}`
 

@@ -417,7 +417,7 @@ func accountSummary() (string, bool) {
 	}
 	creds, err := auth.Load(home)
 	if err != nil {
-		return "Not signed in. Run aptsy login.", false
+		return "Not signed in. Run selfship login.", false
 	}
 	return auth.Summary(creds), true
 }
@@ -507,7 +507,7 @@ func (s *Server) composeSettings(doc config.Document, current evaluation.Setting
 	if reason := evaluation.BlockedReason(current); reason != "" {
 		page.Status = reason
 	} else if cfg, err := evaluation.Resolve(current); err != nil {
-		page.Status = "Not configured. New chats are still stored. Choose a runtime so Aptsy can make its own model calls."
+		page.Status = "Not configured. New chats are still stored. Choose a runtime so Selfship can make its own model calls."
 	} else {
 		if current.Mode == evaluation.ModeTool {
 			page.Status = "Using " + agentLabel(page.Agents, current.Tool) + " · " + cfg.ChatModel

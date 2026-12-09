@@ -14,14 +14,14 @@ import (
 )
 
 func TestUserSessionCommandStaysDirectOutsideTheService(t *testing.T) {
-	t.Setenv("APTSY_SERVICE", "")
+	t.Setenv("SELFSHIP_SERVICE", "")
 	if _, ok := userSessionCommand(context.Background(), "/bin/echo", []string{"acp"}); ok {
 		t.Fatal("a process outside the service should run the agent directly")
 	}
 }
 
 func TestCommandInUserSessionStaysDirect(t *testing.T) {
-	t.Setenv("APTSY_SERVICE", "1")
+	t.Setenv("SELFSHIP_SERVICE", "1")
 	cmd := exec.Command("/bin/echo", "-p", "--bare")
 	cmd.Dir = t.TempDir()
 	cmd.Env = []string{"HOME=/tmp/claude-home"}
@@ -32,7 +32,7 @@ func TestCommandInUserSessionStaysDirect(t *testing.T) {
 }
 
 func TestServiceClaudeCLIUsesStoredLogin(t *testing.T) {
-	t.Setenv("APTSY_SERVICE", "1")
+	t.Setenv("SELFSHIP_SERVICE", "1")
 	t.Setenv("HOME", t.TempDir())
 	binDir := t.TempDir()
 	script := `#!/usr/bin/env python3
@@ -68,14 +68,14 @@ print('{"result":"{\\"ok\\":true}"}')
 }
 
 func TestUserSessionCommandStaysDirectInTheService(t *testing.T) {
-	t.Setenv("APTSY_SERVICE", "1")
+	t.Setenv("SELFSHIP_SERVICE", "1")
 	if _, ok := userSessionCommand(context.Background(), "/bin/echo", []string{"acp"}); ok {
 		t.Fatal("the service runs the agent directly")
 	}
 }
 
 func TestServiceACPPromptReusesStoredLogin(t *testing.T) {
-	t.Setenv("APTSY_SERVICE", "1")
+	t.Setenv("SELFSHIP_SERVICE", "1")
 	binDir := t.TempDir()
 	script := `#!/usr/bin/env python3
 import json, sys
@@ -129,13 +129,13 @@ while True:
 }
 
 func TestServiceCursorUsesFileCredentialStore(t *testing.T) {
-	t.Setenv("APTSY_SERVICE", "1")
+	t.Setenv("SELFSHIP_SERVICE", "1")
 	t.Setenv("AGENT_CLI_CREDENTIAL_STORE", "")
 	binDir := t.TempDir()
 	seen := filepath.Join(binDir, "env.txt")
 	script := `#!/usr/bin/env python3
 import json, os, sys
-open(os.environ["APTSY_TEST_SEEN"], "w").write(os.environ.get("AGENT_CLI_CREDENTIAL_STORE", "") + " " + os.environ.get("CURSOR_API_KEY", ""))
+open(os.environ["SELFSHIP_TEST_SEEN"], "w").write(os.environ.get("AGENT_CLI_CREDENTIAL_STORE", "") + " " + os.environ.get("CURSOR_API_KEY", ""))
 while True:
     line = sys.stdin.readline()
     if not line:
@@ -158,7 +158,7 @@ while True:
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("APTSY_TEST_SEEN", seen)
+	t.Setenv("SELFSHIP_TEST_SEEN", seen)
 	restore := SetCommandLookupForTest(func(name string) (string, error) {
 		if name == "cursor-agent" {
 			return path, nil

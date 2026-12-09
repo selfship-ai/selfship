@@ -13,27 +13,29 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/selfship-ai/selfship/internal/envname"
+
 	"github.com/selfship-ai/selfship/pkg/cloudingest"
 )
 
-// aptsy-bridge reads a tool's hook payload from stdin and POSTs it to the Aptsy webserver.
+// selfship-bridge reads a tool's hook payload from stdin and POSTs it to the Selfship webserver.
 // On failure it spools the payload for later replay by the daemon.
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: aptsy-bridge <tool-name> [hermes-home]")
+		fmt.Fprintln(os.Stderr, "usage: selfship-bridge <tool-name> [hermes-home]")
 		os.Exit(1)
 	}
 
 	tool := os.Args[1]
 	if tool == "--cloud" {
 		if len(os.Args) < 3 {
-			fmt.Fprintln(os.Stderr, "usage: aptsy-bridge --cloud <tool-name>")
+			fmt.Fprintln(os.Stderr, "usage: selfship-bridge --cloud <tool-name>")
 			os.Exit(1)
 		}
 		runCloud(os.Args[2])
 		return
 	}
-	webserverAddr := os.Getenv("APTSY_WEBSERVER_ADDR")
+	webserverAddr := envname.Get("WEBSERVER_ADDR")
 	if webserverAddr == "" {
 		webserverAddr = "127.0.0.1:45117"
 	}
@@ -62,7 +64,7 @@ func main() {
 		os.Exit(1)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if tok := os.Getenv("APTSY_TOKEN"); tok != "" {
+	if tok := envname.Get("TOKEN"); tok != "" {
 		req.Header.Set("X-Aptsy-Token", tok)
 	}
 
@@ -83,7 +85,7 @@ func main() {
 }
 
 func skipCapture(payload []byte) bool {
-	return len(payload) == 0 || os.Getenv("APTSY_EVALUATION") == "1"
+	return len(payload) == 0 || envname.Get("EVALUATION") == "1"
 }
 
 func runCloud(tool string) {
@@ -139,7 +141,7 @@ func spool(tool string, payload []byte) {
 	if err != nil {
 		return
 	}
-	dir := filepath.Join(home, ".aptsy", "spool", tool)
+	dir := filepath.Join(home, ".selfship", "spool", tool)
 	_ = os.MkdirAll(dir, 0o755)
 	sum := sha256.Sum256(payload)
 	name := fmt.Sprintf("%d-%s.json", time.Now().UnixNano(), hex.EncodeToString(sum[:8]))

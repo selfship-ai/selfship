@@ -41,7 +41,7 @@ func skillsPageView(page skillsPage) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"settings-page\"><header class=\"page-header\"><h1>Skills</h1><p class=\"page-lead\">Patterns Aptsy noticed in your chats.</p></header><form method=\"post\" action=\"/skills/analyse\" class=\"settings-form-actions\"><button class=\"settings-btn settings-btn--primary\" type=\"submit\">Analyse Now</button></form>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"settings-page\"><header class=\"page-header\"><h1>Skills</h1><p class=\"page-lead\">Patterns Selfship noticed in your chats.</p></header><form method=\"post\" action=\"/skills/analyse\" class=\"settings-form-actions\"><button class=\"settings-btn settings-btn--primary\" type=\"submit\">Analyse Now</button></form>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -137,7 +137,7 @@ func skillsPageView(page skillsPage) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if len(page.Proposed) == 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "<p class=\"empty-state\">Aptsy looks at your chats every 6 hours. Nothing to review yet.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "<p class=\"empty-state\">Selfship looks at your chats every 6 hours. Nothing to review yet.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -178,7 +178,7 @@ func skillsPageView(page skillsPage) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = shell("Skills · Aptsy", "skills").Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = shell("Skills · Selfship", "skills").Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

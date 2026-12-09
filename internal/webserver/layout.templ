@@ -1,6 +1,6 @@
 package webserver
 
-const helpIssuesURL = "https://github.com/selfship-ai/aptsy/issues"
+const helpIssuesURL = "https://github.com/selfship-ai/selfship/issues"
 
 templ shell(title string, activeNav string) {
 	<!DOCTYPE html>
@@ -22,7 +22,7 @@ templ shell(title string, activeNav string) {
 					<div class="app-sidebar-brand">
 						<a href="/" class="app-logo">
 							<span class="app-logo-mark" aria-hidden="true">A</span>
-							<span class="app-logo-text">Aptsy</span>
+							<span class="app-logo-text">Selfship</span>
 						</a>
 					</div>
 					<nav class="app-sidebar-nav">
@@ -69,7 +69,7 @@ templ shell(title string, activeNav string) {
 							<span aria-hidden="true"></span>
 							<span aria-hidden="true"></span>
 						</label>
-						<span class="app-mobile-title">Aptsy</span>
+						<span class="app-mobile-title">Selfship</span>
 					</header>
 					<div class="app-content">
 						{ children... }
@@ -89,7 +89,7 @@ templ sidebarAccount(meta SidebarMeta) {
 			<p class="app-sidebar-account-line app-sidebar-account-email" title={ meta.Email }>{ meta.Email }</p>
 		}
 		if meta.Version != "" {
-			<p class="app-sidebar-account-line app-sidebar-account-version">Aptsy { meta.Version }</p>
+			<p class="app-sidebar-account-line app-sidebar-account-version">Selfship { meta.Version }</p>
 		}
 	</div>
 }
@@ -113,7 +113,7 @@ templ pager(page sessionsPage) {
 }
 
 templ sessionsView(page sessionsPage) {
-	@shell("Sessions · Aptsy", "sessions") {
+	@shell("Sessions · Selfship", "sessions") {
 		<header class="page-header">
 			<h1>Sessions</h1>
 			<p class="page-lead">Captured agent chats from your machine.</p>
