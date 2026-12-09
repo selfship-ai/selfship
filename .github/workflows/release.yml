@@ -33,7 +33,7 @@ jobs:
       - id: version
         name: Is VERSION already released?
         env:
-          GH_TOKEN: ${{ secrets.APTS_RELEASE_TOKEN || github.token }}
+          GH_TOKEN: ${{ secrets.SS_GH_RELEASE_TOKEN || github.token }}
         run: |
           VERSION="$(tr -d '[:space:]' < VERSION)"
           if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
@@ -66,14 +66,14 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Check Aptsy release token
+      - name: Check release token
         env:
-          APTS_RELEASE_TOKEN: ${{ secrets.APTS_RELEASE_TOKEN }}
+          SS_GH_RELEASE_TOKEN: ${{ secrets.SS_GH_RELEASE_TOKEN }}
         run: |
-          if [ -z "$APTS_RELEASE_TOKEN" ]; then
-            echo "Missing secret APTS_RELEASE_TOKEN on this repository."
+          if [ -z "$SS_GH_RELEASE_TOKEN" ]; then
+            echo "Missing secret SS_GH_RELEASE_TOKEN on this repository."
             echo "Create a fine-grained personal access token with Contents: Read and write on selfship-ai/aptsy only."
-            echo "Then run: gh secret set APTS_RELEASE_TOKEN --repo selfship-ai/selfship"
+            echo "Then run: gh secret set SS_GH_RELEASE_TOKEN --repo selfship-ai/selfship"
             exit 1
           fi
 
@@ -95,7 +95,7 @@ jobs:
           args: release --clean --parallelism 12
         env:
           # Publishes to selfship-ai/aptsy, where the installers download from.
-          GITHUB_TOKEN: ${{ secrets.APTS_RELEASE_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.SS_GH_RELEASE_TOKEN }}
 
       - name: Push tag
         run: git push origin "refs/tags/$TAG"
