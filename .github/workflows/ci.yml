@@ -1,10 +1,11 @@
 name: CI
 
+# Runs on pull requests, and on main as the first stage of release.yml.
+
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
@@ -27,3 +28,30 @@ jobs:
 
       - name: Build
         run: make build
+
+  build:
+    # Builds every OS/arch target with the release config, so a release
+    # cannot fail on a target that only GoReleaser compiles.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          version: "~> v2"
+          args: release --snapshot --clean --parallelism 12
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aptsy-snapshot-${{ github.sha }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/checksums.txt
+          retention-days: 14
