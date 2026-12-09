@@ -1,0 +1,269 @@
+package webserver
+
+templ settingsPageView(page settingsPage) {
+	@shell("Settings · Aptsy", "settings") {
+		<div class="settings-page">
+			<div class="settings-layout">
+				<nav class="settings-nav" aria-label="Settings sections">
+					<p class="settings-nav-heading">Configure</p>
+					<a class="settings-nav-link" href="#settings-account">Account</a>
+					<a class="settings-nav-link" href="#settings-service">Service</a>
+					<a class="settings-nav-link" href="#settings-tools">Tools</a>
+					<a class="settings-nav-link" href="#settings-evaluation">Evaluation</a>
+				</nav>
+				<div class="settings-main">
+					<header class="settings-page-header">
+						<h1>Settings</h1>
+						<p class="settings-page-lead">Local daemon · stored in ~/.aptsy/config.yml</p>
+					</header>
+					<section class="settings-section" id="settings-account">
+						<h2 class="settings-section-title">Account</h2>
+						<div class="settings-card">
+							<p class="settings-card-desc">{ page.Account }</p>
+							if page.AccountFile {
+								<form method="post" action="/account/sign-out">
+									<button class="settings-control" type="submit">Sign out</button>
+								</form>
+							}
+						</div>
+					</section>
+					if page.Saved {
+						<div role="alert" class="settings-banner settings-banner--success">
+							<span>Saved. The evaluation model applies on its next call. Other settings apply the next time Aptsy starts.</span>
+						</div>
+					}
+					if page.Error != "" {
+						<div role="alert" class="settings-banner settings-banner--error">
+							<span>{ page.Error }</span>
+						</div>
+					}
+					<form id="settings-form" method="post" action="/settings" class="settings-form" data-agents={ page.AgentsJSON } data-custom-command={ customCommand(page) } data-custom-args={ customArgs(page) }>
+						<section class="settings-section" id="settings-service">
+							<h2 class="settings-section-title">Service</h2>
+							<div class="settings-card">
+								<div class="settings-card-intro">
+									<h3 class="settings-card-title">Daemon endpoints</h3>
+									<p class="settings-card-desc">Addresses and paths for the local web server, MCP server, and ingest database.</p>
+								</div>
+								<div class="settings-fields">
+									<label class="settings-field">
+										<span class="settings-field-label">Web server address</span>
+										<input class="settings-control" name="webserver_addr" value={ page.Doc.WebServerAddr } autocomplete="off" spellcheck="false"/>
+									</label>
+									<label class="settings-field">
+										<span class="settings-field-label">Data directory</span>
+										<input class="settings-control" name="data_dir" value={ page.Doc.DataDir } autocomplete="off" spellcheck="false"/>
+									</label>
+									<label class="settings-field">
+										<span class="settings-field-label">MCP address</span>
+										<input class="settings-control" name="mcp_addr" value={ page.Doc.MCPAddr } autocomplete="off" spellcheck="false"/>
+									</label>
+									<div class="settings-row settings-row--switch">
+										<div class="settings-row-copy">
+											<span class="settings-row-title">JSON logs</span>
+											<span class="settings-row-desc">Emit structured JSON instead of text log lines.</span>
+										</div>
+										<label class="settings-switch">
+											<input type="hidden" name="log_json" value="0"/>
+											<input type="checkbox" class="settings-switch-input" name="log_json" value="1" checked?={ page.Doc.LogJSON }/>
+											<span class="settings-switch-track" aria-hidden="true"></span>
+										</label>
+									</div>
+								</div>
+							</div>
+						</section>
+						<section class="settings-section" id="settings-tools">
+							<h2 class="settings-section-title">Tools</h2>
+							<div class="settings-card">
+								<div class="settings-card-intro">
+									<h3 class="settings-card-title">Agent capture</h3>
+									<p class="settings-card-desc">Enable hooks for each coding agent installed on this machine.</p>
+								</div>
+								if len(page.Tools) == 0 {
+									<p class="settings-empty">No tools in the config file yet. <code class="settings-code">aptsy init</code> records the ones it finds.</p>
+								} else {
+									<ul class="settings-list">
+										for _, tool := range page.Tools {
+											<li class="settings-list-item">
+												<input type="hidden" name="tool_name" value={ tool.Name }/>
+												<div class="settings-row settings-row--tool">
+													<span class="settings-avatar" aria-hidden="true">{ toolInitial(tool.Label) }</span>
+													<div class="settings-row-copy">
+														<span class="settings-row-title">{ tool.Label }</span>
+														<span class="settings-row-desc">{ toolDescription(tool.Name) }</span>
+													</div>
+													<label class="settings-switch">
+														<input type="checkbox" class="settings-switch-input" name="tool_enabled" value={ tool.Name } checked?={ tool.Enabled }/>
+														<span class="settings-switch-track" aria-hidden="true"></span>
+													</label>
+												</div>
+												<div class="settings-tool-fields">
+													<label class="settings-field settings-field--compact">
+														<span class="settings-field-label">Home directory</span>
+														<input class="settings-control" name="tool_home" value={ tool.Home } autocomplete="off" spellcheck="false"/>
+													</label>
+													<label class="settings-field settings-field--compact">
+														<span class="settings-field-label">Hook delivery</span>
+														<select class="settings-control settings-control--select" name="tool_hook">
+															<option value="http" selected?={ tool.HookType == "http" }>HTTP</option>
+															<option value="bridge" selected?={ tool.HookType == "bridge" }>Bridge</option>
+															if tool.HookType != "" && tool.HookType != "http" && tool.HookType != "bridge" {
+																<option value={ tool.HookType } selected>{ tool.HookType }</option>
+															}
+														</select>
+													</label>
+												</div>
+											</li>
+										}
+									</ul>
+								}
+							</div>
+						</section>
+						<section class="settings-section" id="settings-evaluation">
+							<h2 class="settings-section-title">Evaluation</h2>
+							<div class="settings-card">
+								<div class="settings-card-intro">
+									<h3 class="settings-card-title">Model runtime</h3>
+									<p class="settings-card-desc">{ page.Status }</p>
+									<p class="settings-card-desc">We advise you to choose the best / SOTA model. A poor model would result in sub optimal evaluations. We recommend Fable 5.1, Opus 5.5, GPT Astra.</p>
+								</div>
+								<div class="segmented" role="radiogroup" aria-label="Evaluation runtime">
+									<label class="segmented-item">
+										<input type="radio" name="mode" value="tool" checked?={ page.Current.Mode != "openai" }/>
+										<span>Agent runtime</span>
+									</label>
+									<label class="segmented-item">
+										<input type="radio" name="mode" value="openai" checked?={ page.Current.Mode == "openai" }/>
+										<span>Endpoint</span>
+									</label>
+								</div>
+								<div class="settings-fields settings-fields--nested" id="panel-tool" hidden?={ page.Current.Mode == "openai" }>
+									<label class="settings-field">
+										<span class="settings-field-label">Runtime</span>
+										<select class="settings-control settings-control--select" name="tool" id="agent">
+											for _, agent := range page.Agents {
+												<option value={ agent.ID } selected?={ page.Current.Tool == agent.ID }>{ agent.Name }</option>
+											}
+											<option value="custom" selected?={ page.Custom }>Other ACP command</option>
+										</select>
+									</label>
+									<p id="agent-status" class="settings-status"></p>
+									<label class="settings-field" id="command-label" hidden?={ !page.Custom && page.FixedCommand == "" }>
+										<span class="settings-field-label">Command</span>
+										@commandField(page)
+									</label>
+									<label class="settings-field" id="args-label" hidden?={ !page.Custom && page.FixedArgs == "" }>
+										<span class="settings-field-label">Arguments</span>
+										@argsField(page)
+									</label>
+									<label class="settings-field" id="model-select-label">
+										<span class="settings-field-label">Model</span>
+										<select class="settings-control settings-control--select" name="agent_model" id="agent-model">
+											for _, agent := range page.Agents {
+												if page.Current.Tool == agent.ID {
+													for _, model := range agent.Models {
+														<option value={ model } selected?={ page.SelectedModel == model }>{ model }</option>
+													}
+												}
+											}
+										</select>
+									</label>
+									<label class="settings-field" id="model-text-label" hidden>
+										<span class="settings-field-label">Model</span>
+										<input class="settings-control" name="agent_model_text" id="agent-model-text" value={ page.SelectedModel } autocomplete="off" placeholder="model name" spellcheck="false"/>
+									</label>
+									<div class="settings-inline-actions" id="model-refresh" hidden?={ !page.CanRefresh }>
+										<button type="button" class="settings-btn settings-btn--secondary" id="refresh-models">Refresh models</button>
+										<p class="settings-hint" id="model-refresh-note">Asks this agent for the model ids it can run.</p>
+									</div>
+									<label class="settings-field" id="agent-key-label" hidden>
+										<span class="settings-field-label" id="agent-key-name">API key</span>
+										<input class="settings-control" type="password" name="agent_key" id="agent-key" autocomplete="off" placeholder="Required"/>
+									</label>
+									<p class="settings-hint" id="agent-key-hint" hidden></p>
+									<p class="settings-hint" id="agent-note"></p>
+								</div>
+								<div class="settings-fields settings-fields--nested" id="panel-openai" hidden?={ page.Current.Mode != "openai" }>
+									<label class="settings-field">
+										<span class="settings-field-label">Endpoint URL</span>
+										<input class="settings-control" name="base_url" value={ page.Current.OpenAI.BaseURL } placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false"/>
+									</label>
+									<label class="settings-field">
+										<span class="settings-field-label">Model</span>
+										<input class="settings-control" name="openai_model" id="openai-model" value={ page.Current.OpenAI.Model } autocomplete="off" spellcheck="false"/>
+									</label>
+									<label class="settings-field">
+										<span class="settings-field-label">API key</span>
+										<input class="settings-control" type="password" name="api_key" autocomplete="off" placeholder={ keyPlaceholder(page) }/>
+									</label>
+									<p class="settings-hint">The key is stored in ~/.aptsy/evaluation_api_key, not in config.yml.</p>
+									<div class="settings-inline-actions">
+										<button
+											type="button"
+											class="settings-btn settings-btn--secondary"
+											id="list-models"
+											hx-post="/settings/models"
+											hx-include="[name=base_url],[name=api_key],[name=openai_model]"
+											hx-target="#endpoint-note"
+											hx-swap="innerHTML"
+											hx-disabled-elt="this"
+											hx-on:htmx:before-request="document.getElementById('endpoint-note').textContent = 'Asking the endpoint…'"
+										>List models</button>
+										<p class="settings-hint" id="endpoint-note"></p>
+									</div>
+								</div>
+							</div>
+						</section>
+						<div class="settings-form-actions">
+							<button class="settings-btn settings-btn--primary" type="submit">Save changes</button>
+						</div>
+					</form>
+				</div>
+			</div>
+		</div>
+		<script src="/static/settings.js"></script>
+	}
+}
+
+func toolInitial(label string) string {
+	r := []rune(label)
+	if len(r) == 0 {
+		return "?"
+	}
+	return string(r[0])
+}
+
+func toolDescription(name string) string {
+	switch name {
+	case "claude_code":
+		return "Capture Claude Code sessions via hooks or the bridge."
+	case "cursor":
+		return "Capture Cursor composer and agent chats."
+	case "codex":
+		return "Capture OpenAI Codex CLI sessions."
+	case "hermes":
+		return "Capture Hermes agent conversations."
+	case "goose":
+		return "Capture Goose blockbench sessions."
+	case "openhands":
+		return "Capture OpenHands conversation events."
+	default:
+		return "Capture sessions from this agent."
+	}
+}
+
+templ commandField(page settingsPage) {
+	if page.Custom {
+		<input id="command" name="command" class="settings-control" value={ page.Current.Command } autocomplete="off" spellcheck="false"/>
+	} else {
+		<input id="command" readonly class="settings-control settings-control--readonly" value={ page.FixedCommand } autocomplete="off" spellcheck="false"/>
+	}
+}
+
+templ argsField(page settingsPage) {
+	if page.Custom {
+		<input id="args" name="args" class="settings-control" value={ page.Current.Args } autocomplete="off" spellcheck="false"/>
+	} else {
+		<input id="args" readonly class="settings-control settings-control--readonly" value={ page.FixedArgs } autocomplete="off" spellcheck="false"/>
+	}
+}

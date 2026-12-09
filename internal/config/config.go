@@ -1,0 +1,149 @@
+package config
+
+import (
+	"flag"
+	"os"
+	"path/filepath"
+	"strconv"
+)
+
+// Config holds runtime settings for all services.
+type Config struct {
+	WebServerAddr       string
+	MCPAddr             string
+	DataDir             string
+	LogJSON             bool
+	AllowRemote         bool
+	AuthToken           string
+	AccountAPI          string
+	AccountIssuer       string
+	CLIClientID         string
+	InsecureAllowRemote bool
+}
+
+// Default returns production-friendly defaults for local development.
+func Default() Config {
+	home, _ := os.UserHomeDir()
+	return Config{
+		WebServerAddr: "127.0.0.1:45117",
+		MCPAddr:       "127.0.0.1:45118",
+		DataDir:       filepath.Join(home, ".aptsy", "ingest_data"),
+		LogJSON:       false,
+		AccountAPI:    "https://aptsy.selfship.ai",
+		AccountIssuer: "https://clerk.selfship.ai",
+	}
+}
+
+// Parse reads flags and environment variables. Flags take precedence over env.
+func Parse(args []string) (Config, error) {
+	cfg := Default()
+
+	// Load config file defaults first.
+	home, _ := os.UserHomeDir()
+	cfgFile := filepath.Join(home, ".aptsy", "config.yml")
+	if fileCfg, err := LoadConfigFile(cfgFile); err == nil {
+		cfg = mergeConfig(cfg, fileCfg)
+	}
+
+	fs := flag.NewFlagSet("aptsy", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+
+	webserver := fs.String("webserver-addr", cfg.WebServerAddr, "webserver HTTP listen address")
+	mcp := fs.String("mcp-addr", cfg.MCPAddr, "MCP HTTP listen address")
+	dataDir := fs.String("data-dir", cfg.DataDir, "data directory for ingested chats")
+	logJSON := fs.Bool("log-json", cfg.LogJSON, "emit structured JSON logs")
+	allowRemote := fs.Bool("insecure-allow-remote", cfg.InsecureAllowRemote, "allow non-loopback binds")
+
+	if err := fs.Parse(args); err != nil {
+		return Config{}, err
+	}
+
+	cfg.WebServerAddr = envString("WEBSERVER_ADDR", *webserver)
+	cfg.MCPAddr = envString("MCP_ADDR", *mcp)
+	cfg.DataDir = envString("APTSY_DATA_DIR", *dataDir)
+	cfg.LogJSON = envBool("LOG_JSON", *logJSON)
+	cfg.InsecureAllowRemote = envBool("INSECURE_ALLOW_REMOTE", *allowRemote)
+	cfg.AllowRemote = cfg.InsecureAllowRemote
+	cfg.AuthToken = envString("APTSY_TOKEN", cfg.AuthToken)
+	cfg.AccountAPI = envString("APTSY_API_URL", cfg.AccountAPI)
+	cfg.AccountIssuer = envString("APTSY_ISSUER", cfg.AccountIssuer)
+	cfg.CLIClientID = os.Getenv("APTSY_CLI_CLIENT_ID")
+
+	return cfg, nil
+}
+
+type fileConfig struct {
+	Version       int    `yaml:"version"`
+	WebServerAddr string `yaml:"webserver_addr"`
+	MCPAddr       string `yaml:"mcp_addr"`
+	DataDir       string `yaml:"data_dir"`
+	WebServer     struct {
+		Addr    string `yaml:"addr"`
+		DataDir string `yaml:"data_dir"`
+	} `yaml:"webserver"`
+	MCP struct {
+		Addr string `yaml:"addr"`
+	} `yaml:"mcp"`
+	LogJSON bool `yaml:"log_json"`
+}
+
+// LoadConfigFile reads ~/.aptsy/config.yml and returns overrides.
+// The file init writes is nested (webserver.addr, mcp.addr). Flat keys are
+// still accepted when the nested value is empty.
+func LoadConfigFile(path string) (Config, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return Default(), err
+	}
+	doc, err := parseDocument(b)
+	if err != nil {
+		return Default(), err
+	}
+	return doc.Config(), nil
+}
+
+func mergeConfig(base, over Config) Config {
+	if over.WebServerAddr != "" {
+		base.WebServerAddr = over.WebServerAddr
+	}
+	if over.MCPAddr != "" {
+		base.MCPAddr = over.MCPAddr
+	}
+	if over.DataDir != "" {
+		base.DataDir = over.DataDir
+	}
+	base.LogJSON = over.LogJSON
+	return base
+}
+
+func envString(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func envBool(key string, fallback bool) bool {
+	v := os.Getenv(key)
+	switch v {
+	case "1", "true", "TRUE", "yes", "YES":
+		return true
+	case "0", "false", "FALSE", "no", "NO":
+		return false
+	default:
+		return fallback
+	}
+}
+
+// EnvInt reads an optional int env.
+func EnvInt(key string, fallback int) int {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return fallback
+	}
+	return n
+}

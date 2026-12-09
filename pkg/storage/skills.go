@@ -1,0 +1,419 @@
+package storage
+
+import (
+	"database/sql"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// SkillProposal is a skill a person can edit, accept, or ignore.
+type SkillProposal struct {
+	Key       string
+	Title     string
+	Body      string
+	Evidence  string
+	Status    string
+	Edited    bool
+	CreatedAt string
+	UpdatedAt string
+}
+
+// SkillRun is the single scheduler row.
+type SkillRun struct {
+	Requested     bool
+	Cursor        int64
+	Status        string
+	Error         string
+	LastSuccess   time.Time
+	NextAttempt   time.Time
+	Armed         time.Time
+	ResumeTool    string
+	ResumeSession string
+	SnapshotID    int64
+	Mode          string
+	// RequestSeq increases every time discovery is requested. A pass records
+	// the value it started with and leaves the flag set when a newer request arrives.
+	RequestSeq int64
+	// StartedAt is when the last pass began calling the model. FinishedAt is
+	// when a pass last wrote Status. A pass is running while StartedAt is later.
+	StartedAt  time.Time
+	FinishedAt time.Time
+}
+
+// SpokenRow is one message the skill pass may read.
+type SpokenRow struct {
+	ID        int64
+	Tool      string
+	SessionID string
+	Kind      string
+	Text      string
+	Seq       int
+}
+
+// SkillQuery selects spoken turns for one pass.
+type SkillQuery struct {
+	SnapshotID   int64
+	AfterTool    string
+	AfterSession string
+	ChangedOnly  bool
+	AfterID      int64
+	Limit        int
+}
+
+// SkillPage is a page of spoken turns plus a digest of older sessions.
+type SkillPage struct {
+	Rows     []SpokenRow
+	Digest   []SpokenRow
+	Sessions int
+	Snapshot int64
+}
+
+func (s *Store) SkillRun() (SkillRun, error) {
+	var run SkillRun
+	var requested int
+	var lastSuccess, nextAttempt, armed, started, finished string
+	err := s.db.QueryRow(`
+		SELECT requested, cursor_message_id, status, error, last_success_at, next_attempt_at,
+		       armed_at, resume_tool, resume_session, snapshot_id, mode, request_seq,
+		       started_at, finished_at
+		FROM skill_runs WHERE id = 1
+	`).Scan(&requested, &run.Cursor, &run.Status, &run.Error, &lastSuccess, &nextAttempt,
+		&armed, &run.ResumeTool, &run.ResumeSession, &run.SnapshotID, &run.Mode, &run.RequestSeq,
+		&started, &finished)
+	if err != nil {
+		return SkillRun{}, fmt.Errorf("storage: skill run: %w", err)
+	}
+	run.Requested = requested != 0
+	run.LastSuccess = parseSkillTime(lastSuccess)
+	run.NextAttempt = parseSkillTime(nextAttempt)
+	run.Armed = parseSkillTime(armed)
+	run.StartedAt = parseSkillTime(started)
+	run.FinishedAt = parseSkillTime(finished)
+	return run, nil
+}
+
+// MarkSkillRunStarted records that a pass is calling the model. It leaves
+// status and error alone, so the page can still show the previous result.
+func (s *Store) MarkSkillRunStarted(at time.Time) error {
+	if _, err := s.db.Exec(`UPDATE skill_runs SET started_at = ? WHERE id = 1`, formatSkillTime(at)); err != nil {
+		return fmt.Errorf("storage: mark skill run started: %w", err)
+	}
+	return nil
+}
+
+// RequestSkillDiscovery asks the daemon to look at chats on its next pass.
+func (s *Store) RequestSkillDiscovery() error {
+	_, err := s.db.Exec(`
+		UPDATE skill_runs
+		SET requested = 1, request_seq = request_seq + 1, next_attempt_at = ''
+		WHERE id = 1
+	`)
+	if err != nil {
+		return fmt.Errorf("storage: request skill discovery: %w", err)
+	}
+	return nil
+}
+
+// SaveSkillRun writes the scheduler row. seenSeq is the request_seq this pass
+// loaded. A request that arrived during the pass has a newer seq, stays set,
+// and is not held for this pass's retry delay.
+func (s *Store) SaveSkillRun(run SkillRun, seenSeq int64) error {
+	requested := 0
+	if run.Requested {
+		requested = 1
+	}
+	_, err := s.db.Exec(`
+		UPDATE skill_runs SET
+			requested = CASE WHEN request_seq = ? THEN ? ELSE 1 END,
+			cursor_message_id = ?, status = ?, error = ?,
+			last_success_at = ?,
+			next_attempt_at = CASE WHEN request_seq = ? THEN ? ELSE '' END,
+			armed_at = ?,
+			resume_tool = ?, resume_session = ?, snapshot_id = ?, mode = ?,
+			finished_at = ?
+		WHERE id = 1
+	`, seenSeq, requested, run.Cursor, run.Status, run.Error,
+		formatSkillTime(run.LastSuccess), seenSeq, formatSkillTime(run.NextAttempt), formatSkillTime(run.Armed),
+		run.ResumeTool, run.ResumeSession, run.SnapshotID, run.Mode, formatSkillTime(run.FinishedAt))
+	if err != nil {
+		return fmt.Errorf("storage: save skill run: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) ListSkillProposals() ([]SkillProposal, error) {
+	rows, err := s.db.Query(`
+		SELECT key, title, body, evidence, status, edited, created_at, updated_at
+		FROM skill_proposals
+		ORDER BY CASE status WHEN 'proposed' THEN 0 WHEN 'accepted' THEN 1 ELSE 2 END, updated_at DESC, key
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("storage: list skill proposals: %w", err)
+	}
+	defer rows.Close()
+	var out []SkillProposal
+	for rows.Next() {
+		var p SkillProposal
+		var edited int
+		if err := rows.Scan(&p.Key, &p.Title, &p.Body, &p.Evidence, &p.Status, &edited, &p.CreatedAt, &p.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("storage: scan skill proposal: %w", err)
+		}
+		p.Edited = edited != 0
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SkillProposal(key string) (SkillProposal, bool, error) {
+	var p SkillProposal
+	var edited int
+	err := s.db.QueryRow(`
+		SELECT key, title, body, evidence, status, edited, created_at, updated_at
+		FROM skill_proposals WHERE key = ?
+	`, key).Scan(&p.Key, &p.Title, &p.Body, &p.Evidence, &p.Status, &edited, &p.CreatedAt, &p.UpdatedAt)
+	if err == sql.ErrNoRows {
+		return SkillProposal{}, false, nil
+	}
+	if err != nil {
+		return SkillProposal{}, false, fmt.Errorf("storage: skill proposal: %w", err)
+	}
+	p.Edited = edited != 0
+	return p, true, nil
+}
+
+// UpsertProposedSkills writes model output. A row the person has accepted,
+// ignored, or edited is left as it is.
+func (s *Store) UpsertProposedSkills(items []SkillProposal) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("storage: begin skill upsert: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, item := range items {
+		res, err := tx.Exec(`
+			UPDATE skill_proposals
+			SET title = ?, body = ?, evidence = ?, updated_at = ?
+			WHERE key = ? AND status = 'proposed' AND edited = 0
+		`, item.Title, item.Body, item.Evidence, now, item.Key)
+		if err != nil {
+			return fmt.Errorf("storage: update skill %s: %w", item.Key, err)
+		}
+		n, _ := res.RowsAffected()
+		if n > 0 {
+			continue
+		}
+		var exists int
+		if err := tx.QueryRow(`SELECT COUNT(1) FROM skill_proposals WHERE key = ?`, item.Key).Scan(&exists); err != nil {
+			return fmt.Errorf("storage: check skill %s: %w", item.Key, err)
+		}
+		if exists > 0 {
+			continue
+		}
+		if _, err := tx.Exec(`
+			INSERT INTO skill_proposals (key, title, body, evidence, status, edited, created_at, updated_at)
+			VALUES (?, ?, ?, ?, 'proposed', 0, ?, ?)
+		`, item.Key, item.Title, item.Body, item.Evidence, now, now); err != nil {
+			return fmt.Errorf("storage: insert skill %s: %w", item.Key, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("storage: commit skill upsert: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) UpdateSkillProposal(item SkillProposal) error {
+	edited := 0
+	if item.Edited {
+		edited = 1
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	res, err := s.db.Exec(`
+		UPDATE skill_proposals
+		SET title = ?, body = ?, status = ?, edited = ?, updated_at = ?
+		WHERE key = ?
+	`, item.Title, item.Body, item.Status, edited, now, item.Key)
+	if err != nil {
+		return fmt.Errorf("storage: update skill proposal: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return fmt.Errorf("storage: skill %s not found", item.Key)
+	}
+	return nil
+}
+
+// MessageSnapshot is the highest message id currently stored.
+func (s *Store) MessageSnapshot() (int64, error) {
+	var id sql.NullInt64
+	if err := s.db.QueryRow(`SELECT MAX(id) FROM messages`).Scan(&id); err != nil {
+		return 0, fmt.Errorf("storage: message snapshot: %w", err)
+	}
+	if !id.Valid {
+		return 0, nil
+	}
+	return id.Int64, nil
+}
+
+// SpokenForSkills loads one page of spoken turns.
+// ChangedOnly keeps sessions that have a spoken message newer than AfterID.
+// Otherwise every spoken message at or below SnapshotID is eligible, after the resume key.
+func (s *Store) SpokenForSkills(q SkillQuery) (SkillPage, error) {
+	if q.Limit <= 0 {
+		q.Limit = 200
+	}
+	if q.SnapshotID <= 0 {
+		snap, err := s.MessageSnapshot()
+		if err != nil {
+			return SkillPage{}, err
+		}
+		q.SnapshotID = snap
+	}
+	page := SkillPage{Snapshot: q.SnapshotID}
+	sessions, err := s.skillSessions(q)
+	if err != nil {
+		return SkillPage{}, err
+	}
+	page.Sessions = len(sessions)
+	if len(sessions) == 0 {
+		return page, nil
+	}
+	rows, err := s.skillTurns(q.SnapshotID, sessions)
+	if err != nil {
+		return SkillPage{}, err
+	}
+	page.Rows = rows
+	if q.ChangedOnly {
+		page.Digest, err = s.skillDigest(q)
+		if err != nil {
+			return SkillPage{}, err
+		}
+	}
+	return page, nil
+}
+
+func (s *Store) skillSessions(q SkillQuery) ([]SpokenRow, error) {
+	changed := ""
+	args := []any{q.SnapshotID, q.AfterTool, q.AfterTool, q.AfterSession}
+	if q.ChangedOnly {
+		changed = `AND EXISTS (
+			SELECT 1 FROM messages n
+			WHERE n.tool = m.tool AND n.session_id = m.session_id AND n.id > ?
+			  AND n.kind IN ('user_text', 'assistant_text') AND TRIM(n.text) != ''
+		)`
+		args = append(args, q.AfterID)
+	}
+	args = append(args, q.Limit)
+	query := fmt.Sprintf(`
+		SELECT tool, session_id FROM (
+			SELECT DISTINCT m.tool, m.session_id
+			FROM messages m
+			WHERE m.id <= ? AND m.kind IN ('user_text', 'assistant_text') AND TRIM(m.text) != ''
+			  AND (m.tool > ? OR (m.tool = ? AND m.session_id > ?))
+			  %s
+		)
+		ORDER BY tool, session_id
+		LIMIT ?
+	`, changed)
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("storage: skill sessions: %w", err)
+	}
+	defer rows.Close()
+	var out []SpokenRow
+	for rows.Next() {
+		var row SpokenRow
+		if err := rows.Scan(&row.Tool, &row.SessionID); err != nil {
+			return nil, fmt.Errorf("storage: scan skill session: %w", err)
+		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) skillTurns(snapshot int64, sessions []SpokenRow) ([]SpokenRow, error) {
+	var b strings.Builder
+	args := []any{snapshot}
+	b.WriteString(`
+		SELECT id, tool, session_id, kind, text, seq
+		FROM messages
+		WHERE id <= ? AND kind IN ('user_text', 'assistant_text') AND TRIM(text) != ''
+		  AND (`)
+	for i, sess := range sessions {
+		if i > 0 {
+			b.WriteString(" OR ")
+		}
+		b.WriteString("(tool = ? AND session_id = ?)")
+		args = append(args, sess.Tool, sess.SessionID)
+	}
+	b.WriteString(`) ORDER BY tool, session_id, seq, id`)
+	rows, err := s.db.Query(b.String(), args...)
+	if err != nil {
+		return nil, fmt.Errorf("storage: skill turns: %w", err)
+	}
+	defer rows.Close()
+	var out []SpokenRow
+	for rows.Next() {
+		var row SpokenRow
+		if err := rows.Scan(&row.ID, &row.Tool, &row.SessionID, &row.Kind, &row.Text, &row.Seq); err != nil {
+			return nil, fmt.Errorf("storage: scan skill turn: %w", err)
+		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) skillDigest(q SkillQuery) ([]SpokenRow, error) {
+	rows, err := s.db.Query(`
+		SELECT m.id, m.tool, m.session_id, m.kind, m.text, m.seq
+		FROM messages m
+		WHERE m.kind = 'user_text' AND TRIM(m.text) != '' AND m.id <= ?
+		  AND m.id = (
+			SELECT m2.id FROM messages m2
+			WHERE m2.tool = m.tool AND m2.session_id = m.session_id
+			  AND m2.kind = 'user_text' AND TRIM(m2.text) != ''
+			ORDER BY m2.seq, m2.id LIMIT 1
+		  )
+		  AND NOT EXISTS (
+			SELECT 1 FROM messages n
+			WHERE n.tool = m.tool AND n.session_id = m.session_id AND n.id > ?
+			  AND n.kind IN ('user_text', 'assistant_text') AND TRIM(n.text) != ''
+		  )
+		ORDER BY m.id DESC
+		LIMIT 200
+	`, q.SnapshotID, q.AfterID)
+	if err != nil {
+		return nil, fmt.Errorf("storage: skill digest: %w", err)
+	}
+	defer rows.Close()
+	var out []SpokenRow
+	for rows.Next() {
+		var row SpokenRow
+		if err := rows.Scan(&row.ID, &row.Tool, &row.SessionID, &row.Kind, &row.Text, &row.Seq); err != nil {
+			return nil, fmt.Errorf("storage: scan skill digest: %w", err)
+		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}
+
+func parseSkillTime(value string) time.Time {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return time.Time{}
+	}
+	t, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
+}
+
+func formatSkillTime(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
+}

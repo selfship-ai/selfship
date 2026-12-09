@@ -1,0 +1,50 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Verify tag matches VERSION file
+        run: |
+          TAG="${GITHUB_REF#refs/tags/v}"
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          if [ "$TAG" != "$VERSION" ]; then
+            echo "ERROR: git tag (v$TAG) does not match VERSION file ($VERSION)"
+            exit 1
+          fi
+
+      - name: Check Aptsy release token
+        env:
+          APTS_RELEASE_TOKEN: ${{ secrets.APTS_RELEASE_TOKEN }}
+        run: |
+          if [ -z "$APTS_RELEASE_TOKEN" ]; then
+            echo "Missing secret APTS_RELEASE_TOKEN on this repository."
+            echo "Create a fine-grained personal access token with Contents: Read and write on selfship-ai/aptsy only."
+            echo "Then run: gh secret set APTS_RELEASE_TOKEN --repo selfship-ai/selfship"
+            exit 1
+          fi
+
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          version: "~> v2"
+          # Two CPUs on ubuntu-latest; build both binaries for every OS/arch pair at once.
+          args: release --clean --parallelism 12
+        env:
+          # Publishes to selfship-ai/aptsy, where the installers download from.
+          GITHUB_TOKEN: ${{ secrets.APTS_RELEASE_TOKEN }}

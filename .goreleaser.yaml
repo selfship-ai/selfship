@@ -1,0 +1,93 @@
+version: 2
+
+project_name: aptsy
+
+# Read version from the VERSION file (Option 2: VERSION file versioning)
+# GoReleaser uses this as {{.Version}} in templates and ldflags.
+# The git tag must match: git tag v<VERSION_FILE_CONTENTS> (e.g. v0.1.0)
+before:
+  hooks:
+    - go mod tidy
+    - ./scripts/ui.sh
+
+builds:
+  - id: aptsy
+    main: ./cmd/aptsy
+    binary: aptsy
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w
+      - -X github.com/selfship-ai/selfship/internal/version.Version={{.Version}}
+      - -X github.com/selfship-ai/selfship/internal/version.Commit={{.Commit}}
+      - -X github.com/selfship-ai/selfship/internal/version.Date={{.Date}}
+      # Official releases require an Aptsy account. Builds from source do not.
+      - -X github.com/selfship-ai/selfship/internal/auth.loginRequired=true
+
+  - id: aptsy-bridge
+    main: ./cmd/aptsy-bridge
+    binary: aptsy-bridge
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w
+
+archives:
+  - format: tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    format_overrides:
+      - goos: windows
+        format: zip
+    files:
+      - src: README.md
+        dst: README.md
+      - VERSION
+      - LICENSE
+
+changelog:
+  disable: true
+
+# Release assets are the binaries. GitHub adds the Source code links itself.
+source:
+  enabled: false
+
+release:
+  github:
+    owner: selfship-ai
+    name: aptsy
+  target_commitish: main
+  name_template: "Aptsy {{ .Tag }}"
+  header: |
+    ## Install
+
+    macOS and Linux:
+
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/selfship-ai/aptsy/main/install.sh | bash
+    ```
+
+    Windows (PowerShell):
+
+    ```powershell
+    irm https://raw.githubusercontent.com/selfship-ai/aptsy/main/install.ps1 | iex
+    ```
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  name_template: "{{ incpatch .Version }}-next"

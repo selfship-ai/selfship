@@ -1,0 +1,80 @@
+package webserver
+
+templ skillsPageView(page skillsPage) {
+	@shell("Skills · Aptsy", "skills") {
+		<div class="settings-page">
+			<header class="page-header">
+				<h1>Skills</h1>
+				<p class="page-lead">Patterns Aptsy noticed in your chats.</p>
+			</header>
+			<form method="post" action="/skills/analyse" class="settings-form-actions">
+				<button class="settings-btn settings-btn--primary" type="submit">Analyse Now</button>
+			</form>
+			if !page.ModelConfigured && page.Notice == "" {
+				<div class="settings-card">
+					<p class="settings-card-desc">Choose a model in <a href="/settings">Settings</a> to find skills.</p>
+				</div>
+			}
+			<div id="skill-status" data-poll?={ page.ModelConfigured && (page.Running || page.Queued) }>
+				if page.ModelConfigured && page.Running {
+					<p class="settings-card-desc">Analysing your chats since { page.RunningSince }.</p>
+				} else if page.ModelConfigured && page.Queued {
+					<p class="settings-card-desc">Analysis is queued and starts within a minute.</p>
+				} else if (page.Started || page.Queued) && !page.ModelConfigured && page.Notice == "" {
+					<p class="settings-card-desc">Analysis will start after you choose a model in <a href="/settings">Settings</a>.</p>
+				}
+				if page.Notice != "" {
+					<p class="settings-card-desc">{ page.Notice }</p>
+				}
+				if page.LastResult != "" {
+					<p class="settings-hint">{ page.LastResult }</p>
+				}
+			</div>
+			<div id="skill-lists">
+				<h2 class="settings-section-title">Proposed</h2>
+				if len(page.Proposed) == 0 {
+					<p class="empty-state">Aptsy looks at your chats every 6 hours. Nothing to review yet.</p>
+				}
+				for _, skill := range page.Proposed {
+					@skillCard(skill, true)
+				}
+				if len(page.Accepted) > 0 {
+					<h2 class="settings-section-title">Accepted</h2>
+					for _, skill := range page.Accepted {
+						@skillCard(skill, false)
+					}
+				}
+				if len(page.Ignored) > 0 {
+					<h2 class="settings-section-title">Ignored</h2>
+					for _, skill := range page.Ignored {
+						@skillCard(skill, false)
+					}
+				}
+			</div>
+			<script src="/static/skills.js"></script>
+		</div>
+	}
+}
+
+templ skillCard(skill skillCardView, proposed bool) {
+	<div class="settings-card">
+		<label class="settings-field">
+			<span class="settings-field-label">Title</span>
+			<input class="settings-control" name="title" value={ skill.Title }/>
+		</label>
+		<label class="settings-field">
+			<span class="settings-field-label">Skill</span>
+			<textarea class="settings-control" name="body" rows="8">{ skill.Body }</textarea>
+		</label>
+		if skill.Evidence != "" {
+			<p class="settings-card-desc">{ skill.Evidence }</p>
+		}
+		<div class="settings-form-actions">
+			if proposed {
+				<button class="settings-btn settings-btn--primary" type="button">Accept</button>
+				<button class="settings-btn settings-btn--secondary" type="button">Ignore</button>
+			}
+			<button class="settings-btn settings-btn--secondary" type="button">Save</button>
+		</div>
+	</div>
+}

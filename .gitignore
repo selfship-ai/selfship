@@ -1,0 +1,21 @@
+# Binaries
+/dist/
+
+# Go
+*.exe
+*.test
+*.out
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+
+# UI build tools. The compiled CSS is committed so go build can embed it.
+internal/webserver/uiassets/bin/
+internal/webserver/uiassets/daisyui.mjs
+internal/webserver/uiassets/daisyui-theme.mjs
+internal/webserver/uiassets/daisyui.version

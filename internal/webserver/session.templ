@@ -1,0 +1,166 @@
+package webserver
+
+import "github.com/selfship-ai/selfship/pkg/storage"
+
+templ sessionView(page sessionPage) {
+	@shell(page.Title+" · Aptsy", "sessions") {
+		<div class="session-page">
+			<div class="session-toolbar">
+				<a href="/" class="session-back">← Sessions</a>
+			</div>
+			<header class="session-head">
+				<h1 class="session-title">{ page.Title }</h1>
+				<dl class="session-facts">
+					if page.Tool != "" {
+						<div class="session-fact">
+							<dt>Agent</dt>
+							<dd>{ page.Tool }</dd>
+						</div>
+					}
+					if page.Workspace != "" {
+						<div class="session-fact session-fact--wide">
+							<dt>Workspace</dt>
+							<dd title={ page.Workspace }>{ workspaceDisplay(page.Workspace) }</dd>
+						</div>
+					}
+					if page.Model != "" {
+						<div class="session-fact">
+							<dt>Model</dt>
+							<dd>{ page.Model }</dd>
+						</div>
+					}
+					if page.Branch != "" {
+						<div class="session-fact">
+							<dt>Branch</dt>
+							<dd>{ page.Branch }</dd>
+						</div>
+					}
+					if page.PRNumber != "" {
+						<div class="session-fact">
+							<dt>PR</dt>
+							<dd>#{ page.PRNumber }</dd>
+						</div>
+					}
+					if page.When != "" {
+						<div class="session-fact">
+							<dt>Updated</dt>
+							<dd>{ page.When }</dd>
+						</div>
+					}
+				</dl>
+			</header>
+			<section class="chat-thread" id="session" aria-label="Conversation">
+				if len(page.Turns) == 0 {
+					<p class="empty-state">No messages in this session.</p>
+				}
+				for _, turn := range page.Turns {
+					@chatTurn(turn)
+				}
+			</section>
+		</div>
+	}
+}
+
+func workspaceDisplay(path string) string {
+	if path == "" {
+		return ""
+	}
+	if len(path) <= 72 {
+		return path
+	}
+	runes := []rune(path)
+	if len(runes) <= 72 {
+		return path
+	}
+	head := string(runes[:32])
+	tail := string(runes[len(runes)-36:])
+	return head + "…" + tail
+}
+
+templ chatTurn(turn turnView) {
+	if turn.Kind != "" || len(turn.Leading) > 0 || turn.Text != "" || len(turn.Trailing) > 0 {
+	<div class={ "chat-row", chatRowClass(turn.Kind) }>
+		if len(turn.Leading) > 0 {
+			<div class={ "chat-extras", chatAlignClass(turn.Kind) }>
+				for _, block := range turn.Leading {
+					@extraBlockGroup(block)
+				}
+			</div>
+		}
+		if turn.Text != "" {
+			<article class={ "chat-bubble-wrap", chatAlignClass(turn.Kind) } id={ turn.Anchor }>
+				<div class={ "chat-bubble", chatBubbleClass(turn.Kind) }>
+					if turn.When != "" {
+						<time class="chat-time" datetime={ turn.At }>{ turn.When }</time>
+					}
+					<div class="chat-text whitespace-pre-wrap">{ turn.Text }</div>
+				</div>
+			</article>
+		}
+		if len(turn.Trailing) > 0 {
+			<div class={ "chat-extras", chatAlignClass(turn.Kind) }>
+				for _, block := range turn.Trailing {
+					@extraBlockGroup(block)
+				}
+			</div>
+		}
+	</div>
+	}
+}
+
+func chatRowClass(kind string) string {
+	if kind == storage.KindUserText {
+		return "chat-row--user"
+	}
+	if kind == storage.KindAssistantText {
+		return "chat-row--agent"
+	}
+	return "chat-row--meta"
+}
+
+func chatAlignClass(kind string) string {
+	if kind == storage.KindUserText {
+		return "chat-align-start"
+	}
+	return "chat-align-end"
+}
+
+func chatBubbleClass(kind string) string {
+	if kind == storage.KindUserText {
+		return "chat-bubble--user"
+	}
+	return "chat-bubble--agent"
+}
+
+templ extraBlockGroup(block extraBlock) {
+	if len(block.Items) == 1 {
+		@extraBlockSingle(block.Items[0])
+	} else if len(block.Items) > 1 {
+		<details class="chat-tool-group">
+			<summary class="chat-tool-summary">{ block.Summary }</summary>
+			<div class="chat-tool-stack">
+				for _, extra := range block.Items {
+					@extraBlockSingle(extra)
+				}
+			</div>
+		</details>
+	}
+}
+
+templ extraBlockSingle(extra extraView) {
+	if extra.Anchor != "" {
+		<details class="chat-tool" id={ extra.Anchor }>
+			<summary class="chat-tool-summary">{ extra.Summary }</summary>
+			if extra.Text != "" {
+				<pre class="chat-tool-body">{ extra.Text }</pre>
+			}
+		</details>
+	} else {
+		<details class="chat-tool">
+			<summary class="chat-tool-summary">{ extra.Summary }</summary>
+			if extra.Text != "" {
+				<pre class="chat-tool-body">{ extra.Text }</pre>
+			}
+		</details>
+	}
+}

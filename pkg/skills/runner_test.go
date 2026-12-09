@@ -1,0 +1,295 @@
+package skills
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/selfship-ai/selfship/pkg/inference"
+	"github.com/selfship-ai/selfship/pkg/storage"
+)
+
+func TestWakeDoesNotBlock(t *testing.T) {
+	done := make(chan struct{})
+	go func() {
+		Wake()
+		Wake()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("Wake blocked")
+	}
+	select {
+	case <-wake:
+	default:
+	}
+}
+
+func TestPassWritesSpokenProposal(t *testing.T) {
+	store := openStore(t)
+	seedChat(t, store, "cursor", "one", []storage.Message{
+		{SourceMessageID: "u", Seq: 1, Role: "user", Kind: "user_text", Text: "commit and push", Source: "t"},
+		{SourceMessageID: "th", Seq: 2, Role: "assistant", Kind: "thinking", Text: "hidden", Source: "t"},
+		{SourceMessageID: "tool", Seq: 3, Role: "assistant", Kind: "tool_call", Text: "git status", Source: "t"},
+		{SourceMessageID: "a", Seq: 4, Role: "assistant", Kind: "assistant_text", Text: "committed", Source: "t"},
+	})
+	if err := store.RequestSkillDiscovery(); err != nil {
+		t.Fatal(err)
+	}
+	var user string
+	model := &inference.Stub{ChatFn: func(_ context.Context, req inference.ChatRequest) (inference.ChatResponse, error) {
+		user = req.User
+		return inference.ChatResponse{Content: `{
+			"skills":[{"key":"commit-push","title":"Commit and push","body":"When the work is finished, commit it and push.","evidence":"The person asks for this at the end of a change."}]
+		}`}, nil
+	}}
+	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	if err := Pass(context.Background(), store, model, now); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(user, "hidden") || strings.Contains(user, "git status") {
+		t.Fatalf("unspoken text was sent: %s", user)
+	}
+	if !strings.Contains(user, "commit and push") || !strings.Contains(user, "committed") {
+		t.Fatalf("spoken text missing: %s", user)
+	}
+	got, err := store.ListSkillProposals()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Key != "commit-push" || got[0].Status != StatusProposed {
+		t.Fatalf("proposals = %#v", got)
+	}
+	run, err := store.SkillRun()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.Requested || run.Cursor == 0 || run.LastSuccess.IsZero() {
+		t.Fatalf("run = %#v", run)
+	}
+
+	again := &inference.Stub{ChatFn: func(context.Context, inference.ChatRequest) (inference.ChatResponse, error) {
+		t.Fatal("model called before the interval")
+		return inference.ChatResponse{}, nil
+	}}
+	if err := Pass(context.Background(), store, again, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPassKeepsRequestThatArrivesDuringTheCall(t *testing.T) {
+	store := openStore(t)
+	seedChat(t, store, "cursor", "one", []storage.Message{
+		{SourceMessageID: "u", Seq: 1, Role: "user", Kind: "user_text", Text: "first job", Source: "t"},
+		{SourceMessageID: "a", Seq: 2, Role: "assistant", Kind: "assistant_text", Text: "done", Source: "t"},
+	})
+	if err := store.RequestSkillDiscovery(); err != nil {
+		t.Fatal(err)
+	}
+	model := &inference.Stub{ChatFn: func(context.Context, inference.ChatRequest) (inference.ChatResponse, error) {
+		seedChat(t, store, "cursor", "during", []storage.Message{
+			{SourceMessageID: "u2", Seq: 1, Role: "user", Kind: "user_text", Text: "arrived during the pass", Source: "t"},
+			{SourceMessageID: "a2", Seq: 2, Role: "assistant", Kind: "assistant_text", Text: "seen next", Source: "t"},
+		})
+		if err := store.RequestSkillDiscovery(); err != nil {
+			t.Fatal(err)
+		}
+		return inference.ChatResponse{Content: `{"skills":[]}`}, nil
+	}}
+	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	if err := Pass(context.Background(), store, model, now); err != nil {
+		t.Fatal(err)
+	}
+	run, err := store.SkillRun()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !run.Requested || run.Cursor == 0 {
+		t.Fatalf("request during the pass was dropped: %#v", run)
+	}
+	var user string
+	again := &inference.Stub{ChatFn: func(_ context.Context, req inference.ChatRequest) (inference.ChatResponse, error) {
+		user = req.User
+		return inference.ChatResponse{Content: `{"skills":[]}`}, nil
+	}}
+	if err := Pass(context.Background(), store, again, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(user, "arrived during the pass") {
+		t.Fatalf("the request that arrived during the pass did not run: %s", user)
+	}
+}
+
+func TestPassFailureDoesNotDelayARequestThatArrivedDuringTheCall(t *testing.T) {
+	store := openStore(t)
+	seedChat(t, store, "cursor", "one", []storage.Message{
+		{SourceMessageID: "u", Seq: 1, Role: "user", Kind: "user_text", Text: "first job", Source: "t"},
+		{SourceMessageID: "a", Seq: 2, Role: "assistant", Kind: "assistant_text", Text: "done", Source: "t"},
+	})
+	if err := store.RequestSkillDiscovery(); err != nil {
+		t.Fatal(err)
+	}
+	model := &inference.Stub{ChatFn: func(context.Context, inference.ChatRequest) (inference.ChatResponse, error) {
+		if err := store.RequestSkillDiscovery(); err != nil {
+			t.Fatal(err)
+		}
+		return inference.ChatResponse{}, context.DeadlineExceeded
+	}}
+	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	if err := Pass(context.Background(), store, model, now); err == nil {
+		t.Fatal("expected the model failure")
+	}
+	run, err := store.SkillRun()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !run.Requested || !run.NextAttempt.IsZero() {
+		t.Fatalf("a newer request was held back: %#v", run)
+	}
+}
+
+func TestPassIncrementalReadsTheNewSession(t *testing.T) {
+	store := openStore(t)
+	seedChat(t, store, "cursor", "old", []storage.Message{
+		{SourceMessageID: "u", Seq: 1, Role: "user", Kind: "user_text", Text: "alpha job", Source: "t"},
+		{SourceMessageID: "a", Seq: 2, Role: "assistant", Kind: "assistant_text", Text: "alpha finished privately", Source: "t"},
+	})
+	if err := store.RequestSkillDiscovery(); err != nil {
+		t.Fatal(err)
+	}
+	quiet := &inference.Stub{ChatFn: func(context.Context, inference.ChatRequest) (inference.ChatResponse, error) {
+		return inference.ChatResponse{Content: `{"skills":[]}`}, nil
+	}}
+	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	if err := Pass(context.Background(), store, quiet, now); err != nil {
+		t.Fatal(err)
+	}
+	seedChat(t, store, "cursor", "new", []storage.Message{
+		{SourceMessageID: "u2", Seq: 1, Role: "user", Kind: "user_text", Text: "beta job", Source: "t"},
+		{SourceMessageID: "a2", Seq: 2, Role: "assistant", Kind: "assistant_text", Text: "beta answer", Source: "t"},
+	})
+	if err := store.RequestSkillDiscovery(); err != nil {
+		t.Fatal(err)
+	}
+	var user string
+	model := &inference.Stub{ChatFn: func(_ context.Context, req inference.ChatRequest) (inference.ChatResponse, error) {
+		user = req.User
+		return inference.ChatResponse{Content: `{"skills":[]}`}, nil
+	}}
+	if err := Pass(context.Background(), store, model, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(user, "beta job") || !strings.Contains(user, "beta answer") {
+		t.Fatalf("new session missing: %s", user)
+	}
+	if !strings.Contains(user, "alpha job") || strings.Contains(user, "alpha finished privately") {
+		t.Fatalf("older session should be a first-line digest: %s", user)
+	}
+}
+
+func TestPassSkipsWithoutRequest(t *testing.T) {
+	store := openStore(t)
+	model := &inference.Stub{ChatFn: func(context.Context, inference.ChatRequest) (inference.ChatResponse, error) {
+		t.Fatal("model should not be called")
+		return inference.ChatResponse{}, nil
+	}}
+	now := time.Now()
+	if err := Pass(context.Background(), store, model, now); err != nil {
+		t.Fatal(err)
+	}
+	_ = slog.New(slog.NewTextHandler(io.Discard, nil))
+}
+
+type blockedModel struct {
+	*inference.Stub
+	reason string
+}
+
+func (b blockedModel) Available() bool       { return false }
+func (b blockedModel) BlockedReason() string { return b.reason }
+
+func TestPassRecordsMissingCredential(t *testing.T) {
+	store := openStore(t)
+	if err := store.RequestSkillDiscovery(); err != nil {
+		t.Fatal(err)
+	}
+	reason := "Cursor is chosen but no API key is set. Add one in Settings → Evaluation."
+	err := Pass(context.Background(), store, blockedModel{Stub: &inference.Stub{}, reason: reason}, time.Now())
+	if err == nil || !strings.Contains(err.Error(), "API key") {
+		t.Fatalf("err = %v", err)
+	}
+	run, err := store.SkillRun()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.Error != reason || run.NextAttempt.IsZero() {
+		t.Fatalf("run = %+v", run)
+	}
+}
+
+func openStore(t *testing.T) *storage.Store {
+	t.Helper()
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	return store
+}
+
+func seedChat(t *testing.T, store *storage.Store, tool, session string, msgs []storage.Message) {
+	t.Helper()
+	row, err := store.UpsertSession(storage.Session{Tool: tool, SessionID: session, LastUpdatedAt: "2026-10-01T00:00:00Z"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range msgs {
+		msgs[i].SessionRowID = row
+		msgs[i].Tool = tool
+		msgs[i].SessionID = session
+	}
+	if _, err := store.CommitExtraction(row, msgs, storage.Watermark{Tool: tool, SessionID: session}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPassRecordsWhenItStartsAndEnds(t *testing.T) {
+	store := openStore(t)
+	seedChat(t, store, "cursor", "one", []storage.Message{
+		{SourceMessageID: "u", Seq: 1, Role: "user", Kind: "user_text", Text: "commit and push", Source: "t"},
+		{SourceMessageID: "a", Seq: 2, Role: "assistant", Kind: "assistant_text", Text: "committed", Source: "t"},
+	})
+	if err := store.RequestSkillDiscovery(); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 10, 1, 17, 0, 0, 0, time.UTC)
+	end := start.Add(90 * time.Second)
+	prev := clock
+	t.Cleanup(func() { clock = prev })
+	clock = func() time.Time { return start }
+	var during storage.SkillRun
+	model := &inference.Stub{ChatFn: func(context.Context, inference.ChatRequest) (inference.ChatResponse, error) {
+		during, _ = store.SkillRun()
+		clock = func() time.Time { return end }
+		return inference.ChatResponse{}, errors.New("agent closed the connection")
+	}}
+	if err := Pass(context.Background(), store, model, start); err == nil {
+		t.Fatal("pass should fail")
+	}
+	if !during.StartedAt.Equal(start) || !during.StartedAt.After(during.FinishedAt) {
+		t.Fatalf("during the call: started=%v finished=%v", during.StartedAt, during.FinishedAt)
+	}
+	run, err := store.SkillRun()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.Status != "error" || !run.FinishedAt.Equal(end) || run.StartedAt.After(run.FinishedAt) {
+		t.Fatalf("after the call: %+v", run)
+	}
+}

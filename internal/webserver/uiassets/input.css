@@ -1,0 +1,1089 @@
+@import "tailwindcss" source(none);
+
+@source "../*.templ";
+@source "../*_templ.go";
+
+@plugin "./daisyui.mjs" {
+  themes: light --default, dark --prefersdark;
+}
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI",
+    Roboto, Helvetica, Arial, system-ui, sans-serif;
+}
+
+html {
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body,
+.app-body {
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--color-base-content);
+  background: var(--color-base-100);
+}
+
+h1 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+h2 {
+  margin-top: 0;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--color-base-content) 62%, transparent);
+}
+
+.page-header {
+  margin-bottom: 1.25rem;
+}
+.page-lead {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  color: color-mix(in oklab, var(--color-base-content) 58%, transparent);
+}
+.empty-state {
+  font-size: 0.875rem;
+  color: color-mix(in oklab, var(--color-base-content) 58%, transparent);
+}
+
+/* App shell */
+.nav-toggle {
+  position: fixed;
+  opacity: 0;
+  pointer-events: none;
+}
+.app-frame {
+  display: flex;
+  min-height: 100dvh;
+}
+.app-sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 40;
+  display: flex;
+  width: min(16.5rem, 86vw);
+  flex-direction: column;
+  border-right: 1px solid var(--color-base-300);
+  background: var(--color-base-200);
+  transform: translateX(-100%);
+  transition: transform 0.2s ease;
+}
+.nav-toggle:checked ~ .app-frame .app-sidebar {
+  transform: translateX(0);
+}
+.app-sidebar-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: none;
+  background: rgb(0 0 0 / 0.45);
+  cursor: pointer;
+}
+.nav-toggle:checked ~ .app-frame .app-sidebar-scrim {
+  display: block;
+}
+@media (min-width: 768px) {
+  .app-sidebar {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    transform: none;
+  }
+  .app-sidebar-scrim {
+    display: none !important;
+  }
+}
+.app-sidebar-brand {
+  padding: 1rem 1rem 0.75rem;
+  border-bottom: 1px solid color-mix(in oklab, var(--color-base-300) 80%, transparent);
+}
+.app-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  color: inherit;
+  text-decoration: none;
+}
+.app-logo-mark {
+  display: inline-flex;
+  width: 1.75rem;
+  height: 1.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.45rem;
+  background: var(--color-primary);
+  color: var(--color-primary-content);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.app-sidebar-nav {
+  flex: 1;
+  padding: 0.75rem 0.5rem;
+  overflow-y: auto;
+}
+.app-sidebar-foot {
+  padding: 0.5rem 0.5rem 1rem;
+  border-top: 1px solid color-mix(in oklab, var(--color-base-300) 80%, transparent);
+}
+.app-sidebar-account {
+  margin-top: 0.625rem;
+  padding: 0.5rem 0.625rem 0;
+  border-top: 1px solid color-mix(in oklab, var(--color-base-300) 65%, transparent);
+}
+.app-sidebar-account-line {
+  margin: 0;
+  font-size: 0.6875rem;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-sidebar-account-line + .app-sidebar-account-line {
+  margin-top: 0.2rem;
+}
+.app-sidebar-account-email {
+  font-weight: 500;
+  color: color-mix(in oklab, var(--color-base-content) 82%, transparent);
+}
+.app-sidebar-account-version {
+  color: color-mix(in oklab, var(--color-base-content) 52%, transparent);
+}
+.app-sidebar-account-muted {
+  color: color-mix(in oklab, var(--color-base-content) 52%, transparent);
+}
+.app-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.125rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--color-base-content) 78%, transparent);
+  text-decoration: none;
+}
+.app-nav-item:hover {
+  background: color-mix(in oklab, var(--color-base-300) 55%, transparent);
+  color: var(--color-base-content);
+}
+.app-nav-item.is-active {
+  position: relative;
+  font-weight: 600;
+  color: var(--color-base-content);
+  background: color-mix(in oklab, var(--color-base-100) 90%, var(--color-primary) 4%);
+  box-shadow:
+    inset 3px 0 0 color-mix(in oklab, var(--color-primary) 80%, #6d28ff),
+    inset 0 0 0 1px color-mix(in oklab, var(--color-base-content) 12%, transparent);
+  padding-left: 0.75rem;
+}
+@media (prefers-color-scheme: dark) {
+  .app-nav-item.is-active {
+    background: color-mix(in oklab, #ffffff 8%, #1c1c24);
+    box-shadow:
+      inset 3px 0 0 #a78bfa,
+      inset 0 0 0 1px rgb(255 255 255 / 0.14),
+      0 1px 2px rgb(0 0 0 / 0.2);
+  }
+  .app-nav-item:hover {
+    background: color-mix(in oklab, #ffffff 6%, #1a1a22);
+  }
+}
+.app-nav-item-muted {
+  color: color-mix(in oklab, var(--color-base-content) 62%, transparent);
+}
+.app-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.app-mobile-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid var(--color-base-300);
+  background: var(--color-base-100);
+}
+@media (min-width: 768px) {
+  .app-mobile-bar {
+    display: none;
+  }
+}
+.app-menu-btn {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.2rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0.4rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--color-base-300);
+  background: var(--color-base-200);
+  cursor: pointer;
+}
+.app-menu-btn span {
+  display: block;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--color-base-content);
+}
+.app-mobile-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.app-content {
+  flex: 1;
+  width: 100%;
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: 1rem 1rem 2rem;
+}
+.app-content:has(.settings-page) {
+  max-width: 68rem;
+  padding-bottom: 5rem;
+}
+.app-content:has(.session-page) {
+  max-width: 52rem;
+}
+@media (min-width: 900px) {
+  .app-content:has(.session-page) {
+    max-width: 58rem;
+  }
+}
+@media (min-width: 768px) {
+  .app-content {
+    padding: 1.5rem 1.75rem 2.5rem;
+  }
+  .app-content:has(.settings-page) {
+    padding: 1.75rem 2rem 5rem;
+  }
+}
+
+/* Sessions list */
+.agent-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin-bottom: 1rem;
+}
+.agent-filter-label {
+  margin-right: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+}
+nav[aria-label="Agent"] a.on,
+.agent-filter a.on {
+  display: inline-flex;
+  align-items: center;
+  height: 1.75rem;
+  padding-inline: 0.625rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: color-mix(in oklab, var(--color-primary) 16%, var(--color-base-200));
+  color: var(--color-base-content);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-primary) 35%, transparent);
+}
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 1.75rem;
+  padding-inline: 0.625rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+  text-decoration: none;
+}
+.filter-chip:hover {
+  background: var(--color-base-200);
+}
+.sessions-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.75rem;
+  background: var(--color-base-100);
+}
+.sessions-table {
+  font-size: 0.8125rem;
+}
+.sessions-table th {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+}
+.session-link {
+  font-weight: 500;
+  color: inherit;
+  text-decoration: none;
+}
+.session-link:hover {
+  text-decoration: underline;
+}
+.session-meta {
+  margin-top: 0.125rem;
+  font-size: 0.6875rem;
+  color: color-mix(in oklab, var(--color-base-content) 52%, transparent);
+}
+.pager,
+.pager-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 1rem 0;
+  font-size: 0.8125rem;
+}
+.pager-meta {
+  color: color-mix(in oklab, var(--color-base-content) 58%, transparent);
+}
+
+/* Session detail */
+.session-toolbar {
+  margin: -0.25rem -0.25rem 0;
+  padding: 0 0 0.875rem;
+  border-bottom: 1px solid var(--color-base-300);
+}
+.session-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.5rem;
+  margin: 0 -0.5rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--color-base-content) 72%, transparent);
+  text-decoration: none;
+}
+.session-back:hover {
+  color: var(--color-base-content);
+  background: color-mix(in oklab, var(--color-base-300) 35%, transparent);
+}
+.session-head {
+  padding: 1.25rem 0 1.5rem;
+  border-bottom: 1px solid var(--color-base-300);
+}
+.session-title {
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  word-break: break-word;
+}
+@media (min-width: 768px) {
+  .session-title {
+    font-size: 1.5rem;
+  }
+}
+.session-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin: 1rem 0 0;
+  padding: 0;
+}
+.session-fact {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+  min-width: 0;
+}
+.session-fact--wide {
+  flex: 1 1 100%;
+}
+@media (min-width: 640px) {
+  .session-fact--wide {
+    flex: 1 1 14rem;
+    max-width: 100%;
+  }
+}
+.session-fact dt {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--color-base-content) 48%, transparent);
+}
+.session-fact dd {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: color-mix(in oklab, var(--color-base-content) 88%, transparent);
+  word-break: break-word;
+}
+@media (min-width: 768px) {
+  .session-fact dd {
+    font-size: 0.9375rem;
+  }
+}
+
+/* Chat thread */
+.chat-header {
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--color-base-300);
+}
+.chat-back {
+  display: inline-block;
+  margin-bottom: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--color-primary) 80%, var(--color-base-content));
+  text-decoration: none;
+}
+.chat-back:hover {
+  text-decoration: underline;
+}
+.chat-title {
+  font-size: 1.125rem;
+  line-height: 1.35;
+}
+.chat-meta {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+}
+.chat-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1.25rem 0 2rem;
+}
+.chat-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.chat-align-start {
+  align-self: flex-start;
+  width: 100%;
+  max-width: min(100%, 36rem);
+}
+.chat-align-end {
+  align-self: flex-end;
+  width: 100%;
+  max-width: min(100%, 36rem);
+}
+@media (min-width: 768px) {
+  .chat-align-start {
+    max-width: min(92%, 44rem);
+  }
+  .chat-align-end {
+    max-width: min(92%, 44rem);
+  }
+}
+@media (min-width: 1024px) {
+  .chat-align-start {
+    max-width: min(88%, 48rem);
+  }
+  .chat-align-end {
+    max-width: min(88%, 48rem);
+  }
+}
+.chat-bubble-wrap {
+  width: 100%;
+}
+.chat-bubble {
+  position: relative;
+  padding: 0.75rem 1rem;
+  border-radius: 0.625rem;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  word-break: break-word;
+  border: 1px solid transparent;
+}
+.chat-bubble--user {
+  background: color-mix(in oklab, var(--color-base-200) 65%, var(--color-base-100));
+  color: var(--color-base-content);
+  border-color: color-mix(in oklab, var(--color-base-300) 80%, transparent);
+}
+.chat-bubble--agent {
+  background: color-mix(in oklab, var(--color-base-100) 90%, var(--color-primary) 4%);
+  color: var(--color-base-content);
+  border-color: color-mix(in oklab, var(--color-primary) 35%, var(--color-base-300));
+  box-shadow: inset 3px 0 0 color-mix(in oklab, var(--color-primary) 75%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  .chat-bubble--user {
+    background: color-mix(in oklab, var(--color-base-300) 35%, #141418);
+    border-color: rgb(255 255 255 / 0.08);
+  }
+  .chat-bubble--agent {
+    background: color-mix(in oklab, #1a1a22 90%, var(--color-primary) 8%);
+    border-color: rgb(255 255 255 / 0.08);
+    box-shadow: inset 3px 0 0 color-mix(in oklab, var(--color-primary) 85%, white);
+  }
+}
+.chat-time {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  opacity: 0.65;
+}
+.chat-extras {
+  width: 100%;
+}
+.chat-tool,
+.chat-tool-group {
+  margin-top: 0.15rem;
+  font-size: 0.8125rem;
+}
+.chat-tool-summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.65rem;
+  color: color-mix(in oklab, var(--color-base-content) 62%, transparent);
+  background: color-mix(in oklab, var(--color-base-200) 80%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-base-300) 70%, transparent);
+}
+.chat-tool-summary::-webkit-details-marker {
+  display: none;
+}
+.chat-tool-body {
+  margin-top: 0.35rem;
+  max-height: 14rem;
+  overflow: auto;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.5rem;
+  background: var(--color-base-200);
+  border: 1px solid var(--color-base-300);
+  white-space: pre-wrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.6875rem;
+  line-height: 1.4;
+}
+.chat-tool-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+}
+
+/* Settings — Clerk-inspired surfaces */
+.settings-page {
+  --settings-accent: #6d28ff;
+  --settings-accent-soft: color-mix(in oklab, #6d28ff 18%, transparent);
+  --settings-surface: color-mix(in oklab, var(--color-base-200) 55%, var(--color-base-100));
+  --settings-surface-raised: color-mix(in oklab, var(--color-base-100) 92%, white 3%);
+  --settings-border: color-mix(in oklab, var(--color-base-content) 12%, transparent);
+  --settings-border-strong: color-mix(in oklab, var(--color-base-content) 18%, transparent);
+  --settings-muted: color-mix(in oklab, var(--color-base-content) 58%, transparent);
+  --settings-subtle: color-mix(in oklab, var(--color-base-content) 42%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  .settings-page {
+    --settings-surface: #141418;
+    --settings-surface-raised: #1a1a20;
+    --settings-border: rgb(255 255 255 / 0.08);
+    --settings-border-strong: rgb(255 255 255 / 0.12);
+    --settings-muted: rgb(255 255 255 / 0.58);
+    --settings-subtle: rgb(255 255 255 / 0.38);
+    --settings-accent: #8b5cf6;
+    --settings-accent-soft: rgb(139 92 246 / 0.15);
+  }
+}
+.settings-layout {
+  display: grid;
+  gap: 1.5rem 2rem;
+}
+@media (min-width: 900px) {
+  .settings-layout {
+    grid-template-columns: 11.5rem minmax(0, 1fr);
+    align-items: start;
+  }
+}
+.settings-nav {
+  position: sticky;
+  top: 1rem;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+}
+@media (min-width: 900px) {
+  .settings-nav {
+    flex-direction: column;
+    overflow: visible;
+    gap: 0.125rem;
+    padding-top: 0.25rem;
+  }
+}
+.settings-nav-heading {
+  display: none;
+  margin: 0 0 0.5rem;
+  padding: 0 0.625rem;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--settings-subtle);
+}
+@media (min-width: 900px) {
+  .settings-nav-heading {
+    display: block;
+  }
+}
+.settings-nav-link {
+  flex: 0 0 auto;
+  position: relative;
+  padding: 0.45rem 0.625rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--settings-muted);
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.settings-nav-link:hover {
+  color: var(--color-base-content);
+  background: color-mix(in oklab, var(--settings-surface) 80%, transparent);
+}
+.settings-nav-link.is-active {
+  color: var(--color-base-content);
+  font-weight: 600;
+  background: color-mix(in oklab, var(--settings-surface-raised) 90%, var(--settings-accent) 6%);
+  border-color: var(--settings-border-strong);
+  box-shadow: inset 2px 0 0 var(--settings-accent);
+}
+@media (prefers-color-scheme: dark) {
+  .settings-nav-link.is-active {
+    background: color-mix(in oklab, #ffffff 7%, #1c1c24);
+    border-color: rgb(255 255 255 / 0.14);
+    box-shadow:
+      inset 2px 0 0 #a78bfa,
+      0 1px 2px rgb(0 0 0 / 0.15);
+  }
+}
+@media (min-width: 900px) {
+  .settings-nav-link.is-active {
+    padding-left: 0.75rem;
+  }
+}
+.settings-main {
+  min-width: 0;
+}
+.settings-page-header {
+  margin-bottom: 1.5rem;
+}
+.settings-page-header h1 {
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.settings-page-lead {
+  margin-top: 0.35rem;
+  font-size: 0.8125rem;
+  color: var(--settings-muted);
+}
+.settings-banner {
+  margin-bottom: 1.25rem;
+  padding: 0.625rem 0.875rem;
+  border-radius: 0.625rem;
+  font-size: 0.8125rem;
+  border: 1px solid var(--settings-border);
+}
+.settings-banner--success {
+  background: color-mix(in oklab, #22c55e 12%, var(--settings-surface));
+  border-color: color-mix(in oklab, #22c55e 35%, transparent);
+}
+.settings-banner--error {
+  background: color-mix(in oklab, #ef4444 12%, var(--settings-surface));
+  border-color: color-mix(in oklab, #ef4444 35%, transparent);
+}
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5rem;
+}
+.settings-section {
+  scroll-margin-top: 5rem;
+}
+.settings-section-title {
+  margin: 0 0 1rem;
+  font-size: 1.625rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  text-transform: none;
+  color: var(--color-base-content);
+}
+.settings-card {
+  border: 1px solid var(--settings-border);
+  border-radius: 0.875rem;
+  background: var(--settings-surface-raised);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.04);
+  overflow: hidden;
+}
+@media (prefers-color-scheme: dark) {
+  .settings-card {
+    box-shadow: 0 12px 40px rgb(0 0 0 / 0.25);
+  }
+}
+.settings-card-intro {
+  padding: 1.125rem 1.25rem;
+  border-bottom: 1px solid var(--settings-border);
+}
+.settings-card-title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.settings-card-desc {
+  margin: 0.35rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--settings-muted);
+}
+.settings-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.125rem 1.25rem 1.25rem;
+}
+.settings-fields--nested {
+  border-top: 1px solid var(--settings-border);
+  margin-top: 0;
+}
+.settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.settings-field-label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--settings-muted);
+}
+.settings-control {
+  width: 100%;
+  min-height: 2.375rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--settings-border-strong);
+  background: color-mix(in oklab, var(--color-base-100) 70%, var(--settings-surface));
+  color: var(--color-base-content);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+@media (prefers-color-scheme: dark) {
+  .settings-control {
+    background: #0f0f12;
+  }
+}
+.settings-control:focus {
+  outline: none;
+  border-color: color-mix(in oklab, var(--settings-accent) 55%, transparent);
+  box-shadow: 0 0 0 3px var(--settings-accent-soft);
+}
+.settings-control--readonly {
+  opacity: 0.72;
+  cursor: default;
+}
+.settings-control--select {
+  appearance: none;
+  padding-right: 2rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpath d='M2 4l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+}
+.settings-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.settings-list-item {
+  border-top: 1px solid var(--settings-border);
+}
+.settings-list-item:first-child {
+  border-top: 0;
+}
+.settings-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  padding: 1rem 1.25rem;
+}
+.settings-row--switch {
+  align-items: center;
+  padding: 0.875rem 0;
+  border-top: 1px solid var(--settings-border);
+  margin-top: 0.25rem;
+}
+.settings-row--tool {
+  align-items: center;
+  padding-bottom: 0.75rem;
+}
+.settings-row-copy {
+  flex: 1;
+  min-width: 0;
+}
+.settings-row-title {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.settings-row-desc {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--settings-muted);
+}
+.settings-avatar {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.5rem;
+  background: var(--settings-accent-soft);
+  color: var(--settings-accent);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.settings-tool-fields {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0 1.25rem 1.125rem 4.125rem;
+}
+@media (max-width: 639px) {
+  .settings-tool-fields {
+    padding-left: 1.25rem;
+  }
+}
+@media (min-width: 640px) {
+  .settings-tool-fields {
+    grid-template-columns: 1fr 9.5rem;
+  }
+}
+.settings-field--compact .settings-field-label {
+  font-size: 0.6875rem;
+}
+.settings-switch {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+  cursor: pointer;
+}
+.settings-switch-input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.settings-switch-track {
+  position: relative;
+  display: block;
+  width: 2.75rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--color-base-content) 16%, transparent);
+  border: 1px solid var(--settings-border-strong);
+  transition: background 0.2s ease, border-color 0.2s ease;
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.15);
+}
+.settings-switch-track::after {
+  content: "";
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 999px;
+  background: white;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+  transition: transform 0.2s ease;
+}
+.settings-switch-input:checked + .settings-switch-track {
+  background: var(--settings-accent);
+  border-color: color-mix(in oklab, var(--settings-accent) 80%, black);
+}
+.settings-switch-input:checked + .settings-switch-track::after {
+  transform: translateX(1.25rem);
+}
+.settings-switch-input:focus-visible + .settings-switch-track {
+  box-shadow: 0 0 0 3px var(--settings-accent-soft);
+}
+.settings-empty {
+  padding: 1.25rem;
+  font-size: 0.8125rem;
+  color: var(--settings-muted);
+}
+.settings-code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.75em;
+  padding: 0.1em 0.35em;
+  border-radius: 0.25rem;
+  background: var(--settings-accent-soft);
+  color: var(--settings-accent);
+}
+.settings-hint {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--settings-muted);
+}
+.settings-status {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+.settings-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.settings-badge--ok {
+  background: color-mix(in oklab, #22c55e 18%, transparent);
+  color: #4ade80;
+}
+.settings-badge--bad {
+  background: color-mix(in oklab, #ef4444 18%, transparent);
+  color: #f87171;
+}
+.settings-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+.settings-form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: 0 -0.25rem;
+  padding: 0.875rem 0.25rem;
+  background: linear-gradient(to top, var(--color-base-100) 65%, transparent);
+  border-top: 1px solid var(--settings-border);
+}
+@media (prefers-color-scheme: dark) {
+  .settings-form-actions {
+    background: linear-gradient(to top, color-mix(in oklab, var(--color-base-100) 95%, black) 70%, transparent);
+  }
+}
+.settings-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.25rem;
+  padding: 0 1rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+.settings-btn--primary {
+  background: var(--settings-accent);
+  color: white;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+}
+.settings-btn--primary:hover {
+  filter: brightness(1.08);
+}
+.settings-btn--secondary {
+  background: var(--settings-surface);
+  border-color: var(--settings-border-strong);
+  color: var(--color-base-content);
+}
+.settings-btn--secondary:hover {
+  background: color-mix(in oklab, var(--settings-surface) 80%, white 5%);
+}
+
+/* Evaluation segmented control */
+.settings-card .segmented {
+  margin: 1rem 1.25rem 0;
+}
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0;
+  padding: 0.1875rem;
+  border-radius: 0.625rem;
+  background: color-mix(in oklab, var(--color-base-content) 6%, var(--settings-surface));
+  border: 1px solid var(--settings-border-strong);
+}
+.segmented-item {
+  position: relative;
+  display: inline-flex;
+  cursor: pointer;
+}
+.segmented-item input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.segmented-item span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2rem;
+  padding: 0 1rem;
+  border-radius: 0.45rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--settings-muted);
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.segmented-item input:checked + span {
+  background: var(--settings-surface-raised);
+  color: var(--color-base-content);
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 0.2),
+    inset 0 0 0 1px var(--settings-border);
+}
+.segmented-item input:focus-visible + span {
+  box-shadow: 0 0 0 2px var(--settings-accent-soft);
+}
+@media (prefers-color-scheme: dark) {
+  .segmented {
+    background: #0f0f12;
+  }
+  .segmented-item input:checked + span {
+    background: #1f1f26;
+    box-shadow:
+      0 1px 4px rgb(0 0 0 / 0.45),
+      inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  }
+}
+
+
+details {
+  margin-top: 0.25rem;
+}

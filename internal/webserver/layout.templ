@@ -1,0 +1,170 @@
+package webserver
+
+const helpIssuesURL = "https://github.com/selfship-ai/aptsy/issues"
+
+templ shell(title string, activeNav string) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ title }</title>
+			<link rel="stylesheet" href="/static/app.css"/>
+			<style>
+				[hidden] { display: none !important; }
+			</style>
+			<script src="/static/htmx.min.js"></script>
+		</head>
+		<body hx-boost="true" class="app-body">
+			<input type="checkbox" id="nav-toggle" class="nav-toggle" aria-hidden="true"/>
+			<div class="app-frame">
+				<aside class="app-sidebar" aria-label="Primary">
+					<div class="app-sidebar-brand">
+						<a href="/" class="app-logo">
+							<span class="app-logo-mark" aria-hidden="true">A</span>
+							<span class="app-logo-text">Aptsy</span>
+						</a>
+					</div>
+					<nav class="app-sidebar-nav">
+						if activeNav == "sessions" {
+							<a href="/" class="app-nav-item is-active" aria-current="page">
+								<span class="app-nav-label">Sessions</span>
+							</a>
+						} else {
+							<a href="/" class="app-nav-item">
+								<span class="app-nav-label">Sessions</span>
+							</a>
+						}
+						if activeNav == "skills" {
+							<a href="/skills" class="app-nav-item is-active" aria-current="page">
+								<span class="app-nav-label">Skills</span>
+							</a>
+						} else {
+							<a href="/skills" class="app-nav-item">
+								<span class="app-nav-label">Skills</span>
+							</a>
+						}
+					</nav>
+					<div class="app-sidebar-foot">
+						<a class="app-nav-item app-nav-item-muted" href={ templ.URL(helpIssuesURL) } target="_blank" rel="noopener noreferrer" hx-boost="false">
+							<span class="app-nav-label">Help</span>
+						</a>
+						if activeNav == "settings" {
+							<a href="/settings" class="app-nav-item is-active" aria-current="page">
+								<span class="app-nav-label">Settings</span>
+							</a>
+						} else {
+							<a href="/settings" class="app-nav-item">
+								<span class="app-nav-label">Settings</span>
+							</a>
+						}
+						@sidebarAccount(sidebarMeta())
+					</div>
+				</aside>
+				<label for="nav-toggle" class="app-sidebar-scrim" aria-label="Close menu"></label>
+				<div class="app-main">
+					<header class="app-mobile-bar">
+						<label for="nav-toggle" class="app-menu-btn" aria-label="Open menu">
+							<span aria-hidden="true"></span>
+							<span aria-hidden="true"></span>
+							<span aria-hidden="true"></span>
+						</label>
+						<span class="app-mobile-title">Aptsy</span>
+					</header>
+					<div class="app-content">
+						{ children... }
+					</div>
+				</div>
+			</div>
+			<script src="/static/app.js"></script>
+		</body>
+	</html>
+}
+
+templ sidebarAccount(meta SidebarMeta) {
+	<div class="app-sidebar-account" aria-label="Account">
+		if meta.NotSignedIn {
+			<p class="app-sidebar-account-line app-sidebar-account-muted">Not signed in</p>
+		} else if meta.Email != "" {
+			<p class="app-sidebar-account-line app-sidebar-account-email" title={ meta.Email }>{ meta.Email }</p>
+		}
+		if meta.Version != "" {
+			<p class="app-sidebar-account-line app-sidebar-account-version">Aptsy { meta.Version }</p>
+		}
+	</div>
+}
+
+templ pager(page sessionsPage) {
+	if page.Pages > 1 {
+		<nav class="pager" aria-label="Pages">
+			if page.Prev != "" {
+				<a class="btn btn-sm btn-ghost" href={ templ.URL(page.Prev) }>Previous</a>
+			} else {
+				<span class="btn btn-sm btn-disabled">Previous</span>
+			}
+			<span class="pager-meta">Page { page.Page } of { page.Pages }</span>
+			if page.Next != "" {
+				<a class="btn btn-sm btn-ghost" href={ templ.URL(page.Next) }>Next</a>
+			} else {
+				<span class="btn btn-sm btn-disabled">Next</span>
+			}
+		</nav>
+	}
+}
+
+templ sessionsView(page sessionsPage) {
+	@shell("Sessions · Aptsy", "sessions") {
+		<header class="page-header">
+			<h1>Sessions</h1>
+			<p class="page-lead">Captured agent chats from your machine.</p>
+		</header>
+		<nav class="agent-filter" aria-label="Agent">
+			<span class="agent-filter-label">Agent</span>
+			if page.AllOn {
+				<a href="/" class="on">All</a>
+			} else {
+				<a href="/" class="filter-chip">All</a>
+			}
+			for _, agent := range page.Agents {
+				if agent.Selected {
+					<a href={ templ.URL(agent.Href) } class="on">{ agent.Name }</a>
+				} else {
+					<a href={ templ.URL(agent.Href) } class="filter-chip">{ agent.Name }</a>
+				}
+			}
+		</nav>
+		@pager(page)
+		if len(page.Rows) == 0 {
+			<p class="empty-state">{ page.Empty }</p>
+		} else {
+			<div class="sessions-table-wrap">
+				<table class="sessions-table table table-zebra">
+					<thead>
+						<tr>
+							<th>When</th>
+							<th>Agent</th>
+							<th>Session</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, row := range page.Rows {
+							<tr class="session">
+								<td class="whitespace-nowrap">{ row.When }</td>
+								<td class="whitespace-nowrap">{ row.Tool }</td>
+								<td>
+									<a class="session-link" href={ sessionHref(row.ID) }>{ row.Title }</a>
+									if row.Meta != "" {
+										<div class="session-meta">{ row.Meta }</div>
+									}
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+			<div class="pager-footer">
+				@pager(page)
+			</div>
+		}
+	}
+}
