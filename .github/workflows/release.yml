@@ -91,8 +91,7 @@ jobs:
       - uses: goreleaser/goreleaser-action@v6
         with:
           version: "~> v2"
-          # Two CPUs on ubuntu-latest; build both binaries for every OS/arch pair at once.
-          args: release --clean --parallelism 12
+          args: release --clean --parallelism 2
         env:
           # Publishes to selfship-ai/aptsy, where the installers download from.
           GITHUB_TOKEN: ${{ secrets.SS_GH_RELEASE_TOKEN }}

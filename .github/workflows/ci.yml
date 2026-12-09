@@ -45,7 +45,9 @@ jobs:
       - uses: goreleaser/goreleaser-action@v6
         with:
           version: "~> v2"
-          args: release --snapshot --clean --parallelism 12
+          # Each target compiles the pure-Go SQLite driver. ubuntu-latest has two
+          # CPUs and 7 GB; twelve builds at once exhausted it and the runner was lost.
+          args: release --snapshot --clean --parallelism 2
 
       - uses: actions/upload-artifact@v4
         with:
