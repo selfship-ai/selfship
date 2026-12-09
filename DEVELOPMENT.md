@@ -244,7 +244,7 @@ Pull requests run the same tests and the same cross-platform build, without publ
 ### GitHub Releases
 
 1. Bump `VERSION` and merge it to `main` (see above). Do not push `v*` tags by hand.
-2. The Release workflow runs GoReleaser and publishes `aptsy` plus `aptsy-bridge` for linux/darwin/windows (amd64 + arm64) to [selfship-ai/aptsy releases](https://github.com/selfship-ai/aptsy/releases). The secret `APTS_RELEASE_TOKEN` must be a fine-grained token with Contents read and write on that repository only.
+2. The Release workflow runs GoReleaser and publishes `aptsy` plus `aptsy-bridge` for linux/darwin/windows (amd64 + arm64) to [selfship-ai/aptsy releases](https://github.com/selfship-ai/aptsy/releases). The secret `SS_GH_RELEASE_TOKEN` must be a fine-grained token with Contents read and write on that repository only.
 
 Local snapshot build (needs [GoReleaser](https://goreleaser.com/install/) installed):
 
