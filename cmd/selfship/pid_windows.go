@@ -30,7 +30,7 @@ func stopProcess(proc *os.Process) error {
 	return proc.Kill()
 }
 
-// deleteAfterExit removes the running aptsy.exe after this process exits.
+// deleteAfterExit removes the running selfship.exe after this process exits.
 // Windows refuses to delete the executable of a live process.
 func deleteAfterExit(path string) error {
 	quoted := strings.ReplaceAll(path, `"`, "")

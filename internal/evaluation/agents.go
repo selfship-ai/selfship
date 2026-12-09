@@ -16,14 +16,14 @@ import (
 	"github.com/selfship-ai/selfship/pkg/inference"
 )
 
-// Agent is an installed agentic system and the models Aptsy can see for it.
+// Agent is an installed agentic system and the models Selfship can see for it.
 type Agent struct {
 	ID       string
 	Name     string
 	Models   []string
 	Callable bool
 	Reason   string
-	// Command and Args are the local command Aptsy will run. Both are empty
+	// Command and Args are the local command Selfship will run. Both are empty
 	// when the runtime is an OpenAI-compatible endpoint.
 	Command string
 	Args    string
@@ -49,7 +49,7 @@ var providerKeyEnv = map[string]string{
 }
 
 // Agents lists installed tools and the models each one exposes.
-// extraModels adds models already seen in Aptsy sessions, keyed by tool id.
+// extraModels adds models already seen in Selfship sessions, keyed by tool id.
 func Agents(extraModels map[string][]string) []Agent {
 	found := initpkg.Discover()
 	byID := map[string]Agent{}
@@ -198,7 +198,7 @@ func resolveTool(id, model string) (inference.Config, error) {
 		if agent.Reason != "" {
 			return inference.Config{}, fmt.Errorf("%s", agent.Reason)
 		}
-		return inference.Config{}, fmt.Errorf("%s does not expose a completions API Aptsy can call", display(id))
+		return inference.Config{}, fmt.Errorf("%s does not expose a completions API Selfship can call", display(id))
 	}
 }
 
@@ -252,11 +252,11 @@ func inspect(tool initpkg.Tool) Agent {
 		if bin, args, _, ok := acpCommand("claude_code"); ok {
 			agent.Callable = true
 			noteCommand(&agent, bin, args)
-			agent.Reason = "Uses the Claude Code ACP adapter. Aptsy signs in with the setup token stored in ~/.aptsy/evaluation_claude_key."
+			agent.Reason = "Uses the Claude Code ACP adapter. Selfship signs in with the setup token stored in ~/.selfship/evaluation_claude_key."
 		} else if bin, err := cliBinary("claude_code"); err == nil {
 			agent.Callable = true
 			noteCommand(&agent, bin, []string{"-p", "--tools", `""`})
-			agent.Reason = "Uses the Claude Code CLI with tools and hooks turned off. Aptsy signs in with the setup token stored in ~/.aptsy/evaluation_claude_key."
+			agent.Reason = "Uses the Claude Code CLI with tools and hooks turned off. Selfship signs in with the setup token stored in ~/.selfship/evaluation_claude_key."
 		} else {
 			agent.Reason = "Claude Code is installed, and the claude command is not on PATH."
 			noteCommand(&agent, "claude", []string{"-p", "--tools", `""`})
@@ -265,7 +265,7 @@ func inspect(tool initpkg.Tool) Agent {
 		if bin, args, _, ok := acpCommand("cursor"); ok {
 			agent.Callable = true
 			noteCommand(&agent, bin, args)
-			agent.Reason = "Uses the Cursor agent over ACP (cursor-agent acp). Aptsy signs in with the API key stored in ~/.aptsy/evaluation_cursor_key. Aptsy does not give it files or a terminal."
+			agent.Reason = "Uses the Cursor agent over ACP (cursor-agent acp). Selfship signs in with the API key stored in ~/.selfship/evaluation_cursor_key. Selfship does not give it files or a terminal."
 		} else {
 			agent.Reason = "Cursor is installed, and the agent command is not on PATH."
 			noteCommand(&agent, "cursor-agent", []string{"acp"})
@@ -373,7 +373,7 @@ func codexView(home string) (model string, extra []string, key string) {
 func resolveCodex(home, model string) (inference.Config, error) {
 	_, _, key := codexView(home)
 	if key == "" {
-		return inference.Config{}, fmt.Errorf("Codex is signed in with ChatGPT. Aptsy can use it when ~/.codex/auth.json contains an OpenAI API key")
+		return inference.Config{}, fmt.Errorf("Codex is signed in with ChatGPT. Selfship can use it when ~/.codex/auth.json contains an OpenAI API key")
 	}
 	return inference.Config{BaseURL: "https://api.openai.com/v1", APIKey: key, ChatModel: model}, nil
 }

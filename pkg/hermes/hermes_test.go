@@ -42,7 +42,7 @@ func TestEnsureHooksReplacesLegacyAndKeepsOthers(t *testing.T) {
 	if err := os.WriteFile(path, []byte(in), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	command := "/Users/me/.aptsy/hooks/aptsy-bridge hermes " + dir
+	command := "/Users/me/.selfship/hooks/selfship-bridge hermes " + dir
 	if err := ensureHooks(path, command); err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestReconcileRegistersThenForgetsDeletedProfile(t *testing.T) {
 	profile := filepath.Join(root, "profiles", "investor")
 	writeHome(t, profile, "ipo-chat")
 	reg := filepath.Join(t.TempDir(), "hermes_profiles.json")
-	bridge := filepath.Join(t.TempDir(), "aptsy-bridge")
+	bridge := filepath.Join(t.TempDir(), "selfship-bridge")
 
 	var seen []string
 	res, err := Reconcile(Config{

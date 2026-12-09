@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+
+	"github.com/selfship-ai/selfship/internal/envname"
 )
 
 // Config holds runtime settings for all services.
@@ -27,7 +29,7 @@ func Default() Config {
 	return Config{
 		WebServerAddr: "127.0.0.1:45117",
 		MCPAddr:       "127.0.0.1:45118",
-		DataDir:       filepath.Join(home, ".aptsy", "ingest_data"),
+		DataDir:       filepath.Join(home, ".selfship", "ingest_data"),
 		LogJSON:       false,
 		AccountAPI:    "https://aptsy.selfship.ai",
 		AccountIssuer: "https://clerk.selfship.ai",
@@ -40,12 +42,12 @@ func Parse(args []string) (Config, error) {
 
 	// Load config file defaults first.
 	home, _ := os.UserHomeDir()
-	cfgFile := filepath.Join(home, ".aptsy", "config.yml")
+	cfgFile := filepath.Join(home, ".selfship", "config.yml")
 	if fileCfg, err := LoadConfigFile(cfgFile); err == nil {
 		cfg = mergeConfig(cfg, fileCfg)
 	}
 
-	fs := flag.NewFlagSet("aptsy", flag.ContinueOnError)
+	fs := flag.NewFlagSet("selfship", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 
 	webserver := fs.String("webserver-addr", cfg.WebServerAddr, "webserver HTTP listen address")
@@ -60,14 +62,14 @@ func Parse(args []string) (Config, error) {
 
 	cfg.WebServerAddr = envString("WEBSERVER_ADDR", *webserver)
 	cfg.MCPAddr = envString("MCP_ADDR", *mcp)
-	cfg.DataDir = envString("APTSY_DATA_DIR", *dataDir)
+	cfg.DataDir = envname.Or("DATA_DIR", *dataDir)
 	cfg.LogJSON = envBool("LOG_JSON", *logJSON)
 	cfg.InsecureAllowRemote = envBool("INSECURE_ALLOW_REMOTE", *allowRemote)
 	cfg.AllowRemote = cfg.InsecureAllowRemote
-	cfg.AuthToken = envString("APTSY_TOKEN", cfg.AuthToken)
-	cfg.AccountAPI = envString("APTSY_API_URL", cfg.AccountAPI)
-	cfg.AccountIssuer = envString("APTSY_ISSUER", cfg.AccountIssuer)
-	cfg.CLIClientID = os.Getenv("APTSY_CLI_CLIENT_ID")
+	cfg.AuthToken = envname.Or("TOKEN", cfg.AuthToken)
+	cfg.AccountAPI = envname.Or("API_URL", cfg.AccountAPI)
+	cfg.AccountIssuer = envname.Or("ISSUER", cfg.AccountIssuer)
+	cfg.CLIClientID = envname.Get("CLI_CLIENT_ID")
 
 	return cfg, nil
 }
@@ -87,7 +89,7 @@ type fileConfig struct {
 	LogJSON bool `yaml:"log_json"`
 }
 
-// LoadConfigFile reads ~/.aptsy/config.yml and returns overrides.
+// LoadConfigFile reads ~/.selfship/config.yml and returns overrides.
 // The file init writes is nested (webserver.addr, mcp.addr). Flat keys are
 // still accepted when the nested value is empty.
 func LoadConfigFile(path string) (Config, error) {

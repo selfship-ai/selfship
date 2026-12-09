@@ -12,7 +12,7 @@ import (
 )
 
 func pidPath() string {
-	return filepath.Join(initpkg.AptsyHome(), "aptsy.pid")
+	return filepath.Join(initpkg.SelfshipHome(), "selfship.pid")
 }
 
 func acquirePID() error {
@@ -42,7 +42,7 @@ func acquirePID() error {
 			_ = os.Remove(path)
 			continue
 		}
-		return fmt.Errorf("aptsy is already running (pid %d). Stop it with: aptsy stop", existing)
+		return fmt.Errorf("selfship is already running (pid %d). Stop it with: selfship stop", existing)
 	}
 	return fmt.Errorf("could not write %s", path)
 }
@@ -57,7 +57,11 @@ func releasePID() {
 }
 
 func readPID() (int, error) {
-	b, err := os.ReadFile(pidPath())
+	return readPIDFile(pidPath())
+}
+
+func readPIDFile(path string) (int, error) {
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return 0, err
 	}
@@ -70,7 +74,7 @@ func readPID() (int, error) {
 
 func runStop() int {
 	if err := stopBackground(); err != nil {
-		fmt.Fprintf(os.Stderr, "aptsy: %v\n", err)
+		fmt.Fprintf(os.Stderr, "selfship: %v\n", err)
 		return 1
 	}
 	return 0
@@ -104,4 +108,29 @@ func stopRecordedProcess() error {
 	time.Sleep(200 * time.Millisecond)
 	_ = os.Remove(pidPath())
 	return nil
+}
+
+// stopLegacyProcess stops a daemon started before the Aptsy rename. Its pid
+// file is aptsy.pid, in ~/.aptsy or in ~/.selfship after the move.
+func stopLegacyProcess() {
+	for _, dir := range []string{initpkg.SelfshipHome(), initpkg.LegacyHome()} {
+		path := filepath.Join(dir, legacyName+".pid")
+		pid, err := readPIDFile(path)
+		if err != nil {
+			continue
+		}
+		if processAlive(pid) {
+			if proc, err := os.FindProcess(pid); err == nil {
+				_ = stopProcess(proc)
+				deadline := time.Now().Add(5 * time.Second)
+				for processAlive(pid) && time.Now().Before(deadline) {
+					time.Sleep(100 * time.Millisecond)
+				}
+				if processAlive(pid) {
+					_ = proc.Kill()
+				}
+			}
+		}
+		_ = os.Remove(path)
+	}
 }

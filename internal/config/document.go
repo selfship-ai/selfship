@@ -20,8 +20,8 @@ type ToolConfig struct {
 	HookType string
 }
 
-// Document is the editable contents of ~/.aptsy/config.yml.
-// Secrets (API keys, APTSY_TOKEN) are not part of it.
+// Document is the editable contents of ~/.selfship/config.yml.
+// Secrets (API keys, SELFSHIP_TOKEN) are not part of it.
 type Document struct {
 	Version       int
 	WebServerAddr string
@@ -225,7 +225,7 @@ func parseDocument(b []byte) (Document, error) {
 	} else if fc.MCPAddr != "" {
 		doc.MCPAddr = fc.MCPAddr
 	}
-	// 8787/8788 are the retired defaults. aptsy start rewrites them in the file;
+	// 8787/8788 are the retired defaults. selfship start rewrites them in the file;
 	// reading them as the current ports keeps a not-yet-rewritten file from
 	// binding the old listeners.
 	doc.WebServerAddr = canonicalListener(doc.WebServerAddr, "127.0.0.1:8787", "127.0.0.1:45117")

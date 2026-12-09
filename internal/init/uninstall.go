@@ -9,7 +9,11 @@ import (
 	"github.com/selfship-ai/selfship/pkg/hermes"
 )
 
-// RemoveInstalledConfig deletes Aptsy hook and MCP entries from tool configs.
+// installNames are the names Selfship writes into tool configs: the current one
+// and the one used before the Aptsy rename. Uninstall removes entries under both.
+var installNames = []string{"selfship", legacyName}
+
+// RemoveInstalledConfig deletes Selfship hook and MCP entries from tool configs.
 // Other settings in those files are left in place. Missing files are skipped.
 // Returned warnings are files that could not be edited.
 func RemoveInstalledConfig(home string) []string {
@@ -36,9 +40,11 @@ func RemoveInstalledConfig(home string) []string {
 	note(filepath.Join(home, ".config", "goose", "config.yaml"), stripMarkedFile(filepath.Join(home, ".config", "goose", "config.yaml")))
 	note(filepath.Join(home, ".openhands", "hooks.json"), stripHooksFile(filepath.Join(home, ".openhands", "hooks.json")))
 
-	plugin := filepath.Join(home, ".agents", "plugins", "aptsy")
-	if err := os.RemoveAll(plugin); err != nil {
-		note(plugin, err)
+	for _, name := range installNames {
+		plugin := filepath.Join(home, ".agents", "plugins", name)
+		if err := os.RemoveAll(plugin); err != nil {
+			note(plugin, err)
+		}
 	}
 
 	for _, rc := range shellRCFiles(home) {
@@ -96,7 +102,13 @@ func writeOrRemoveJSON(path string, doc map[string]any) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(out, '\n'), 0o644)
+	// Tools may read these files while they are edited, and some, such as
+	// ~/.claude.json, are private to the user. Rename into place, keeping the mode.
+	mode := os.FileMode(0o644)
+	if info, err := os.Stat(path); err == nil {
+		mode = info.Mode().Perm()
+	}
+	return writeAtomic(path, append(out, '\n'), mode)
 }
 
 func jsonDocIsEmpty(doc map[string]any) bool {
@@ -127,7 +139,7 @@ func stripHooksDocument(doc map[string]any) bool {
 		}
 		kept := make([]any, 0, len(arr))
 		for _, item := range arr {
-			if isAptsyValue(item) {
+			if isSelfshipValue(item) {
 				changed = true
 				continue
 			}
@@ -156,7 +168,7 @@ func stripMCPDocument(doc map[string]any) bool {
 	}
 	changed := false
 	for name := range servers {
-		if name == "aptsy" {
+		if isInstallName(name) {
 			delete(servers, name)
 			changed = true
 		}
@@ -169,13 +181,13 @@ func stripMCPDocument(doc map[string]any) bool {
 	return changed
 }
 
-func isAptsyValue(v any) bool {
+func isSelfshipValue(v any) bool {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return false
 	}
 	s := string(b)
-	return strings.Contains(s, "aptsy-bridge") ||
+	return containsBridge(s) ||
 		strings.Contains(s, "/webhook/claude_code") ||
 		strings.Contains(s, ":45118") ||
 		strings.Contains(s, ":8788")
@@ -189,7 +201,7 @@ func stripMarkedFile(path string) error {
 		}
 		return err
 	}
-	next := stripAptsyBlocks(string(data))
+	next := stripSelfshipBlocks(string(data))
 	if next == string(data) {
 		return nil
 	}
@@ -199,14 +211,15 @@ func stripMarkedFile(path string) error {
 	return os.WriteFile(path, []byte(next), 0o644)
 }
 
-// stripAptsyBlocks removes blocks introduced by the "# aptsy …" markers.
-func stripAptsyBlocks(content string) string {
+// stripSelfshipBlocks removes blocks introduced by the "# selfship …" markers,
+// and by the "# aptsy …" markers written before the rename.
+func stripSelfshipBlocks(content string) string {
 	lines := strings.Split(content, "\n")
 	out := make([]string, 0, len(lines))
 	skipping := false
 	for _, line := range lines {
 		trim := strings.TrimSpace(line)
-		if strings.Contains(trim, "aptsy hooks") || strings.Contains(trim, "aptsy mcp") {
+		if isBlockMarker(trim) {
 			skipping = true
 			if len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
 				out = out[:len(out)-1]
@@ -214,7 +227,7 @@ func stripAptsyBlocks(content string) string {
 			continue
 		}
 		if skipping {
-			if aptsyBlockLine(line) {
+			if selfshipBlockLine(line) {
 				continue
 			}
 			skipping = false
@@ -231,7 +244,7 @@ func stripAptsyBlocks(content string) string {
 	return result
 }
 
-func aptsyBlockLine(line string) bool {
+func selfshipBlockLine(line string) bool {
 	trim := strings.TrimSpace(line)
 	if trim == "" || strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
 		return true
@@ -239,7 +252,7 @@ func aptsyBlockLine(line string) bool {
 	switch {
 	case trim == "hooks:" || trim == "mcp_servers:" || trim == "extensions:":
 		return true
-	case strings.HasPrefix(trim, "[mcp_servers.aptsy]"):
+	case strings.HasPrefix(trim, "[mcp_servers.selfship]") || strings.HasPrefix(trim, "[mcp_servers."+legacyName+"]"):
 		return true
 	case strings.HasPrefix(trim, "url"):
 		return true
@@ -265,7 +278,7 @@ func stripHermesConfig(path string) error {
 	out := make([]string, 0, len(lines))
 	changed := false
 	for _, line := range lines {
-		if strings.Contains(line, "aptsy-bridge") {
+		if containsBridge(line) {
 			changed = true
 			continue
 		}
@@ -295,7 +308,7 @@ func stripHermesAllowlist(path string) error {
 	}
 	kept := make([]hermesAllowlistEntry, 0, len(list.Approvals))
 	for _, entry := range list.Approvals {
-		if strings.Contains(entry.Command, "aptsy-bridge") {
+		if containsBridge(entry.Command) {
 			continue
 		}
 		kept = append(kept, entry)
@@ -332,12 +345,13 @@ func stripShellPathFile(path string) error {
 	return os.WriteFile(path, []byte(next), 0o644)
 }
 
-// stripShellPathBlock removes the PATH snippet the installer marks with "# aptsy command".
+// stripShellPathBlock removes the PATH snippet the installer marks with
+// "# selfship command", or "# aptsy command" before the rename.
 func stripShellPathBlock(content string) string {
 	lines := strings.Split(content, "\n")
 	out := make([]string, 0, len(lines))
 	for i := 0; i < len(lines); i++ {
-		if strings.TrimSpace(lines[i]) == "# aptsy command" {
+		if isShellMarker(strings.TrimSpace(lines[i])) {
 			if len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
 				out = out[:len(out)-1]
 			}
@@ -356,4 +370,40 @@ func stripShellPathBlock(content string) string {
 		result += "\n"
 	}
 	return result
+}
+
+func isInstallName(name string) bool {
+	for _, n := range installNames {
+		if name == n {
+			return true
+		}
+	}
+	return false
+}
+
+func containsBridge(s string) bool {
+	for _, n := range installNames {
+		if strings.Contains(s, n+"-bridge") {
+			return true
+		}
+	}
+	return false
+}
+
+func isBlockMarker(trim string) bool {
+	for _, n := range installNames {
+		if strings.Contains(trim, n+" hooks") || strings.Contains(trim, n+" mcp") {
+			return true
+		}
+	}
+	return false
+}
+
+func isShellMarker(trim string) bool {
+	for _, n := range installNames {
+		if trim == "# "+n+" command" {
+			return true
+		}
+	}
+	return false
 }

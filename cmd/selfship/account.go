@@ -42,7 +42,7 @@ func homeDir() string {
 func checkAccount() int {
 	notice, err := auth.CheckAccount(homeDir())
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "aptsy: %v\n", err)
+		fmt.Fprintf(os.Stderr, "selfship: %v\n", err)
 		return 1
 	}
 	if notice != "" {
@@ -79,7 +79,7 @@ func runLogin() int {
 	}
 	creds, err := auth.Login(ctx, home, ep, auth.LoginOptions{OpenBrowser: openBrowser, Interactive: stdinIsTerminal()})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "aptsy: %v\n", err)
+		fmt.Fprintf(os.Stderr, "selfship: %v\n", err)
 		return 1
 	}
 	fmt.Printf("Signed in as %s\n", creds.Email)
@@ -90,7 +90,7 @@ func runLogout() int {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	if err := auth.Revoke(ctx, homeDir(), accountEndpoints()); err != nil {
-		fmt.Fprintf(os.Stderr, "aptsy: %v\n", err)
+		fmt.Fprintf(os.Stderr, "selfship: %v\n", err)
 		return 1
 	}
 	fmt.Println("Signed out. Local capture stops the next time the daemon is started.")
@@ -110,7 +110,7 @@ func runWhoami() int {
 		defer stop()
 		creds, err := auth.SyncAccount(ctx, home, accountEndpoints())
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "aptsy: %v\n", err)
+			fmt.Fprintf(os.Stderr, "selfship: %v\n", err)
 			return 1
 		}
 		fmt.Println(auth.Summary(creds))
@@ -118,7 +118,7 @@ func runWhoami() int {
 	}
 	creds, err := auth.Load(home)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "aptsy: %v\n", err)
+		fmt.Fprintf(os.Stderr, "selfship: %v\n", err)
 		return 1
 	}
 	fmt.Println(auth.Summary(creds))

@@ -116,7 +116,7 @@ func resolveCommand(command, args string) (string, []string, error) {
 	return bin, strings.Fields(args), nil
 }
 
-// HasACP reports whether this agent has an ACP command Aptsy can start.
+// HasACP reports whether this agent has an ACP command Selfship can start.
 func HasACP(id string) bool {
 	_, _, _, ok := acpCommand(id)
 	return ok
@@ -193,7 +193,7 @@ type acpProc struct {
 }
 
 func startACPProcess(ctx context.Context, bin string, args, extraEnv []string) (*acpProc, error) {
-	dir, err := os.MkdirTemp("", "aptsy-eval-")
+	dir, err := os.MkdirTemp("", "selfship-eval-")
 	if err != nil {
 		return nil, err
 	}
@@ -300,7 +300,7 @@ func promptACP(ctx context.Context, bin string, args, extraEnv []string, model, 
 
 func (c *acpConn) initialize(ctx context.Context) error {
 	params := map[string]any{
-		"clientInfo":         map[string]string{"name": "aptsy", "version": "0"},
+		"clientInfo":         map[string]string{"name": "selfship", "version": "0"},
 		"clientCapabilities": map[string]any{},
 	}
 	params["protocolVersion"] = 1
@@ -445,7 +445,7 @@ func (c *acpConn) reply(msg acpMsg) {
 		c.send(map[string]any{
 			"jsonrpc": "2.0",
 			"id":      msg.ID,
-			"error":   map[string]any{"code": -32601, "message": "aptsy does not provide " + msg.Method},
+			"error":   map[string]any{"code": -32601, "message": "selfship does not provide " + msg.Method},
 		})
 		return
 	}

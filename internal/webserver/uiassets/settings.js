@@ -27,11 +27,11 @@ let agentKeyFor = "";
 const agentKeyCopy = {
   cursor: {
     name: "API key",
-    hint: "A user API key from Cursor Dashboard → API Keys, or an Enterprise service account key. Stored in ~/.aptsy/evaluation_cursor_key, not in config.yml.",
+    hint: "A user API key from Cursor Dashboard → API Keys, or an Enterprise service account key. Stored in ~/.selfship/evaluation_cursor_key, not in config.yml.",
   },
   claude_code: {
     name: "Setup token",
-    hint: "Run claude setup-token and paste the token. It works on Pro, Max, Team, and Enterprise. A Console key starting with sk-ant-api is accepted too. Stored in ~/.aptsy/evaluation_claude_key, not in config.yml.",
+    hint: "Run claude setup-token and paste the token. It works on Pro, Max, Team, and Enterprise. A Console key starting with sk-ant-api is accepted too. Stored in ~/.selfship/evaluation_claude_key, not in config.yml.",
   },
 };
 
@@ -98,7 +98,7 @@ function fillModels() {
   refreshNote.textContent = refreshHint;
   status.replaceChildren();
   if (custom) {
-    note.textContent = "Any command that speaks ACP over stdio. Aptsy does not give it files, a terminal, or MCP servers.";
+    note.textContent = "Any command that speaks ACP over stdio. Selfship does not give it files, a terminal, or MCP servers.";
   } else if (agent) {
     const callable = agent.Callable ?? agent.callable;
     const pill = document.createElement("span");

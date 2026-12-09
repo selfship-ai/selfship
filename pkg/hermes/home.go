@@ -1,4 +1,4 @@
-// Package hermes discovers Hermes profiles and keeps their chats flowing into Aptsy.
+// Package hermes discovers Hermes profiles and keeps their chats flowing into Selfship.
 // Each profile is its own home: ~/.hermes is "default", and named profiles live in
 // ~/.hermes/profiles/<name> with a separate config.yaml and state.db.
 package hermes
@@ -55,7 +55,7 @@ func Discover(root string) []Home {
 
 // ConfigHomes returns every home directory that has a config.yaml, including
 // ones whose state.db is already gone. Uninstall uses this so a removed
-// database does not leave an Aptsy hook behind.
+// database does not leave an Selfship hook behind.
 func ConfigHomes(root string) []Home {
 	var out []Home
 	if _, err := os.Stat(filepath.Join(root, "config.yaml")); err == nil {

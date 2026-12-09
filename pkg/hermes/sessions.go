@@ -21,7 +21,7 @@ type SourceSession struct {
 	Ended     bool
 }
 
-// ToStorage builds the Aptsy session row for this chat.
+// ToStorage builds the Selfship session row for this chat.
 // TranscriptPath is that profile's state.db, which is what the extractor opens.
 func (s SourceSession) ToStorage(h Home) storage.Session {
 	status := "open"

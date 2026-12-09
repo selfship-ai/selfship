@@ -15,7 +15,7 @@ const (
 	keyFileName = "evaluation_api_key"
 )
 
-// Settings is the evaluation model choice stored in ~/.aptsy/config.yml.
+// Settings is the evaluation model choice stored in ~/.selfship/config.yml.
 // The API key itself is never written into that file.
 type Settings struct {
 	Mode    string       `yaml:"mode"`
@@ -38,16 +38,16 @@ func (s Settings) Configured() bool {
 	return s.Mode == ModeTool || s.Mode == ModeOpenAI
 }
 
-// ConfigPath is ~/.aptsy/config.yml.
+// ConfigPath is ~/.selfship/config.yml.
 func ConfigPath() string {
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".aptsy", "config.yml")
+	return filepath.Join(home, ".selfship", "config.yml")
 }
 
-// DefaultKeyFile is ~/.aptsy/evaluation_api_key.
+// DefaultKeyFile is ~/.selfship/evaluation_api_key.
 func DefaultKeyFile() string {
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".aptsy", keyFileName)
+	return filepath.Join(home, ".selfship", keyFileName)
 }
 
 // Load reads the evaluation section. A missing file or section is an empty setting.

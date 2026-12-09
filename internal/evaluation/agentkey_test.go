@@ -18,8 +18,8 @@ func TestCommandEnvironPrefersStoredCredential(t *testing.T) {
 	if got := environValue(env, "ANTHROPIC_API_KEY"); got != "" {
 		t.Fatalf("inherited Console key stayed set: %q", got)
 	}
-	if environValue(env, "APTSY_EVALUATION") != "1" || environValue(env, "PATH") == "" {
-		t.Fatal("command environment lost PATH or APTSY_EVALUATION")
+	if environValue(env, "SELFSHIP_EVALUATION") != "1" || environValue(env, "PATH") == "" {
+		t.Fatal("command environment lost PATH or SELFSHIP_EVALUATION")
 	}
 
 	env = commandEnviron([]string{"ANTHROPIC_API_KEY=sk-ant-api03-stored"})

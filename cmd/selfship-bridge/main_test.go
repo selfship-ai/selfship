@@ -13,11 +13,11 @@ func TestSkipEvaluationCapture(t *testing.T) {
 	} else {
 		t.Fatal("empty payload should be skipped")
 	}
-	t.Setenv("APTSY_EVALUATION", "1")
+	t.Setenv("SELFSHIP_EVALUATION", "1")
 	if !skipCapture([]byte(`{"session_id":"eval"}`)) {
 		t.Fatal("evaluation CLI output should not be captured")
 	}
-	os.Unsetenv("APTSY_EVALUATION")
+	os.Unsetenv("SELFSHIP_EVALUATION")
 	if skipCapture([]byte(`{"session_id":"real"}`)) {
 		t.Fatal("a normal hook payload should be posted")
 	}

@@ -11,7 +11,7 @@ import (
 
 // Record is one home the reconciler has registered.
 // A home that disappears is dropped from this list. Chats already stored in
-// Aptsy are left in place.
+// Selfship are left in place.
 type Record struct {
 	Path    string `json:"path"`
 	Name    string `json:"name"`

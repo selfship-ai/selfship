@@ -1,6 +1,6 @@
 version: 2
 
-project_name: aptsy
+project_name: selfship
 
 # Read version from the VERSION file (Option 2: VERSION file versioning)
 # GoReleaser uses this as {{.Version}} in templates and ldflags.
@@ -11,9 +11,9 @@ before:
     - ./scripts/ui.sh
 
 builds:
-  - id: aptsy
-    main: ./cmd/aptsy
-    binary: aptsy
+  - id: selfship
+    main: ./cmd/selfship
+    binary: selfship
     env:
       - CGO_ENABLED=0
     goos:
@@ -28,12 +28,12 @@ builds:
       - -X github.com/selfship-ai/selfship/internal/version.Version={{.Version}}
       - -X github.com/selfship-ai/selfship/internal/version.Commit={{.Commit}}
       - -X github.com/selfship-ai/selfship/internal/version.Date={{.Date}}
-      # Official releases require an Aptsy account. Builds from source do not.
+      # Official releases require an Selfship account. Builds from source do not.
       - -X github.com/selfship-ai/selfship/internal/auth.loginRequired=true
 
-  - id: aptsy-bridge
-    main: ./cmd/aptsy-bridge
-    binary: aptsy-bridge
+  - id: selfship-bridge
+    main: ./cmd/selfship-bridge
+    binary: selfship-bridge
     env:
       - CGO_ENABLED=0
     goos:
@@ -68,22 +68,21 @@ source:
 release:
   github:
     owner: selfship-ai
-    name: aptsy
-  target_commitish: main
-  name_template: "Aptsy {{ .Tag }}"
+    name: selfship
+  name_template: "Selfship {{ .Tag }}"
   header: |
     ## Install
 
     macOS and Linux:
 
     ```bash
-    curl -fsSL https://raw.githubusercontent.com/selfship-ai/aptsy/main/install.sh | bash
+    curl -fsSL https://raw.githubusercontent.com/selfship-ai/selfship/main/install.sh | bash
     ```
 
     Windows (PowerShell):
 
     ```powershell
-    irm https://raw.githubusercontent.com/selfship-ai/aptsy/main/install.ps1 | iex
+    irm https://raw.githubusercontent.com/selfship-ai/selfship/main/install.ps1 | iex
     ```
 
 checksum:

@@ -51,7 +51,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: aptsy-snapshot-${{ github.sha }}
+          name: selfship-snapshot-${{ github.sha }}
           path: |
             dist/*.tar.gz
             dist/*.zip

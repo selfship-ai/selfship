@@ -41,7 +41,7 @@ func TestLoginNotEnrolledLeavesNoFile(t *testing.T) {
 	defer srv.Close()
 	ep := Endpoints{Issuer: srv.URL, API: srv.URL, ClientID: "client"}
 	_, err := Login(context.Background(), home, ep, LoginOptions{})
-	if err == nil || !strings.Contains(err.Error(), "not set up on Aptsy") {
+	if err == nil || !strings.Contains(err.Error(), "not set up on Selfship") {
 		t.Fatalf("login error = %v", err)
 	}
 	if _, statErr := os.Stat(Path(home)); !os.IsNotExist(statErr) {
@@ -152,7 +152,7 @@ func TestRequireFileExpiredStillAllowsCapture(t *testing.T) {
 
 func TestRequireFileMissing(t *testing.T) {
 	err := RequireFile(t.TempDir())
-	if err == nil || !strings.Contains(err.Error(), "aptsy login") {
+	if err == nil || !strings.Contains(err.Error(), "selfship login") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -295,7 +295,7 @@ func TestCheckAccountSourceBuildAllowsNoLogin(t *testing.T) {
 	if err != nil {
 		t.Fatalf("source build refused without login: %v", err)
 	}
-	if !strings.Contains(notice, "aptsy login") {
+	if !strings.Contains(notice, "selfship login") {
 		t.Fatalf("notice = %q", notice)
 	}
 }
@@ -304,7 +304,7 @@ func TestCheckAccountReleaseBuildRequiresLogin(t *testing.T) {
 	old := loginRequired
 	t.Cleanup(func() { loginRequired = old })
 	loginRequired = "true"
-	if _, err := CheckAccount(t.TempDir()); err == nil || !strings.Contains(err.Error(), "aptsy login") {
+	if _, err := CheckAccount(t.TempDir()); err == nil || !strings.Contains(err.Error(), "selfship login") {
 		t.Fatalf("err = %v", err)
 	}
 	home := t.TempDir()

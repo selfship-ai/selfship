@@ -1,11 +1,11 @@
 #!/bin/sh
-# Rebuild dist/aptsy when Go files change and restart it against ~/.aptsy.
+# Rebuild dist/selfship when Go files change and restart it against ~/.selfship.
 set -eu
 cd "$(dirname "$0")/.."
 
-bin=./dist/aptsy
-bridge=./dist/aptsy-bridge
-hook_bridge="${HOME}/.aptsy/hooks/aptsy-bridge"
+bin=./dist/selfship
+bridge=./dist/selfship-bridge
+hook_bridge="${HOME}/.selfship/hooks/selfship-bridge"
 pid=""
 
 copy_bridge() {
@@ -30,7 +30,7 @@ start_child() {
 
 cleanup() {
 	stop_child
-	printf '\nDev server stopped. The boot service stays off until you run: aptsy start\n'
+	printf '\nDev server stopped. The boot service stays off until you run: selfship start\n'
 	exit 0
 }
 
@@ -50,13 +50,13 @@ running() {
 make build
 
 if running; then
-	echo "Stopping the boot service so this process can use ~/.aptsy."
+	echo "Stopping the boot service so this process can use ~/.selfship."
 	"$bin" stop
 	i=0
 	while running; do
 		i=$((i + 1))
 		if [ "$i" -gt 20 ]; then
-			echo "The boot service is still running. Stop it with: aptsy stop" >&2
+			echo "The boot service is still running. Stop it with: selfship stop" >&2
 			exit 1
 		fi
 		sleep 0.3

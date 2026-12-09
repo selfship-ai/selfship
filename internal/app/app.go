@@ -47,7 +47,7 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 
 	// Ensure spool dir exists
 	home, _ := os.UserHomeDir()
-	_ = os.MkdirAll(filepath.Join(home, ".aptsy", "spool"), 0o755)
+	_ = os.MkdirAll(filepath.Join(home, ".selfship", "spool"), 0o755)
 
 	g, ctx := errgroup.WithContext(ctx)
 	g.Go(func() error {

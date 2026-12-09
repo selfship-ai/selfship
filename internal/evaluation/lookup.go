@@ -89,7 +89,8 @@ func commandEnviron(extra []string) []string {
 	if !found {
 		env = append(env, "PATH="+joined)
 	}
-	env = append(env, "APTSY_EVALUATION=1")
+	// APTSY_EVALUATION keeps a hook bridge from before the rename from capturing this call.
+	env = append(env, "SELFSHIP_EVALUATION=1", "APTSY_EVALUATION=1")
 	return append(env, extra...)
 }
 
@@ -127,13 +128,13 @@ func loginPATH() string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, shell, "-lc", `printf 'APTSY_PATH=%s\n' "$PATH"`)
+	cmd := exec.CommandContext(ctx, shell, "-lc", `printf 'SELFSHIP_PATH=%s\n' "$PATH"`)
 	out, err := cmd.Output()
 	if err != nil {
 		return ""
 	}
 	for _, line := range strings.Split(string(out), "\n") {
-		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "APTSY_PATH="); ok {
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "SELFSHIP_PATH="); ok {
 			return rest
 		}
 	}

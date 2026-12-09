@@ -49,7 +49,7 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 
 	mcpServer := mcpserver.NewMCPServer(
-		"aptsy",
+		"selfship",
 		version.Version,
 		mcpserver.WithToolCapabilities(true),
 		mcpserver.WithRecovery(),

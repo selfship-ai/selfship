@@ -17,7 +17,7 @@ import (
 func TestSaveKeepsToolsAndOmitsKey(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	path := filepath.Join(home, ".aptsy", "config.yml")
+	path := filepath.Join(home, ".selfship", "config.yml")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -139,10 +139,10 @@ func TestAgentCLIs(t *testing.T) {
 	t.Setenv("HOME", home)
 	binDir := t.TempDir()
 	argv := filepath.Join(binDir, "argv")
-	t.Setenv("APTSY_TEST_ARGV", argv)
+	t.Setenv("SELFSHIP_TEST_ARGV", argv)
 	script := `#!/bin/sh
-printf '%s\n' "$@" > "$APTSY_TEST_ARGV"
-printf '%s\n' "$APTSY_EVALUATION" >> "$APTSY_TEST_ARGV"
+printf '%s\n' "$@" > "$SELFSHIP_TEST_ARGV"
+printf '%s\n' "$SELFSHIP_EVALUATION" >> "$SELFSHIP_TEST_ARGV"
 name=$(basename "$0")
 if [ "$name" = "codex" ]; then
   out=""
@@ -211,10 +211,10 @@ func TestACPRuntimePrompt(t *testing.T) {
 	t.Setenv("HOME", home)
 	binDir := t.TempDir()
 	logPath := filepath.Join(binDir, "log")
-	t.Setenv("APTSY_TEST_ARGV", logPath)
+	t.Setenv("SELFSHIP_TEST_ARGV", logPath)
 	script := `#!/usr/bin/env python3
 import json, os, sys
-open(os.environ["APTSY_TEST_ARGV"], "a").write(" ".join(sys.argv) + " eval=" + os.environ.get("APTSY_EVALUATION", "") + " skip=" + os.environ.get("HERMES_ACP_SKIP_CONFIGURED_MCP", "") + " cursor_key=" + os.environ.get("CURSOR_API_KEY", "") + "\n")
+open(os.environ["SELFSHIP_TEST_ARGV"], "a").write(" ".join(sys.argv) + " eval=" + os.environ.get("SELFSHIP_EVALUATION", "") + " skip=" + os.environ.get("HERMES_ACP_SKIP_CONFIGURED_MCP", "") + " cursor_key=" + os.environ.get("CURSOR_API_KEY", "") + "\n")
 authed = False
 while True:
     line = sys.stdin.readline()
@@ -235,10 +235,10 @@ while True:
         else:
             print(json.dumps({"jsonrpc":"2.0","id":i,"result":{"sessionId":"s1","configOptions":[{"id":"model","category":"model","options":[{"value":"grok-4.7-high"},{"value":"moonshotai/kimi-k3"}]}]}}), flush=True)
     elif method == "session/set_config_option":
-        open(os.environ["APTSY_TEST_ARGV"], "a").write("config=" + json.dumps(msg.get("params")) + "\n")
+        open(os.environ["SELFSHIP_TEST_ARGV"], "a").write("config=" + json.dumps(msg.get("params")) + "\n")
         print(json.dumps({"jsonrpc":"2.0","id":i,"result":{}}), flush=True)
     elif method == "session/set_model":
-        open(os.environ["APTSY_TEST_ARGV"], "a").write("model=" + json.dumps(msg.get("params")) + "\n")
+        open(os.environ["SELFSHIP_TEST_ARGV"], "a").write("model=" + json.dumps(msg.get("params")) + "\n")
         print(json.dumps({"jsonrpc":"2.0","id":i,"result":{}}), flush=True)
     elif method == "session/prompt":
         print(json.dumps({"jsonrpc":"2.0","id":"perm-1","method":"session/request_permission","params":{}}), flush=True)
@@ -386,7 +386,7 @@ func assertCLI(t *testing.T, tool, model, argv string, want []string) {
 	}
 	text := string(got)
 	if !strings.Contains(text, "\n1\n") && !strings.HasSuffix(strings.TrimSpace(text), "1") {
-		t.Fatalf("%s did not set APTSY_EVALUATION:\n%s", tool, text)
+		t.Fatalf("%s did not set SELFSHIP_EVALUATION:\n%s", tool, text)
 	}
 	for _, part := range want {
 		if !strings.Contains(text, part) {
@@ -503,7 +503,7 @@ func TestSavePreservesInitConfig(t *testing.T) {
 	tools := []initpkg.Tool{{
 		Name: "cursor", HomeDir: "/tmp/cursor", HookType: "bridge", Enabled: true,
 	}}
-	if err := initpkg.WriteConfig(tools, "127.0.0.1:45117", "127.0.0.1:45118", filepath.Join(home, ".aptsy", "ingest_data")); err != nil {
+	if err := initpkg.WriteConfig(tools, "127.0.0.1:45117", "127.0.0.1:45118", filepath.Join(home, ".selfship", "ingest_data")); err != nil {
 		t.Fatal(err)
 	}
 	if err := Save(Settings{
@@ -608,7 +608,7 @@ func TestACPAppliesParameterizedModelID(t *testing.T) {
 	}
 	binDir := t.TempDir()
 	logPath := filepath.Join(binDir, "log")
-	t.Setenv("APTSY_TEST_ARGV", logPath)
+	t.Setenv("SELFSHIP_TEST_ARGV", logPath)
 	script := `#!/usr/bin/env python3
 import json, os, sys
 while True:
@@ -624,7 +624,7 @@ while True:
     elif method == "session/new":
         print(json.dumps({"jsonrpc":"2.0","id":i,"result":{"sessionId":"s1","models":{"availableModels":[{"modelId":"grok-4.7[context=256k,reasoning_effort=high,fast=true]","name":"grok-4.7"}]}}}), flush=True)
     elif method == "session/set_model":
-        open(os.environ["APTSY_TEST_ARGV"], "a").write(json.dumps(msg.get("params")) + "\n")
+        open(os.environ["SELFSHIP_TEST_ARGV"], "a").write(json.dumps(msg.get("params")) + "\n")
         wanted = "grok-4.7[context=256k,reasoning_effort=high,fast=true]"
         if (msg.get("params") or {}).get("modelId") != wanted:
             print(json.dumps({"jsonrpc":"2.0","id":i,"error":{"code":-32602,"message":"Invalid params","data":{"message":"Invalid model value"}}}), flush=True)

@@ -10,7 +10,7 @@ import (
 // openAtVersion opens a fresh database with only the first n migrations applied.
 func openAtVersion(t *testing.T, n int) *Store {
 	t.Helper()
-	dsn := fmt.Sprintf("file:%s?_pragma=foreign_keys(1)", filepath.Join(t.TempDir(), "aptsy.db"))
+	dsn := fmt.Sprintf("file:%s?_pragma=foreign_keys(1)", filepath.Join(t.TempDir(), "selfship.db"))
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		t.Fatal(err)

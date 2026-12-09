@@ -26,13 +26,13 @@ type WatermarkStore struct {
 	Transcripts map[string]*TranscriptFileState `json:"transcripts"`
 }
 
-// DefaultWatermarkPath returns ~/.aptsy/cursor-watermark.json
+// DefaultWatermarkPath returns ~/.selfship/cursor-watermark.json
 func DefaultWatermarkPath() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".aptsy", "cursor-watermark.json"), nil
+	return filepath.Join(home, ".selfship", "cursor-watermark.json"), nil
 }
 
 // LoadWatermark reads the watermark file or returns an empty store.

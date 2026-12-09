@@ -1,7 +1,7 @@
 package webserver
 
 templ settingsPageView(page settingsPage) {
-	@shell("Settings · Aptsy", "settings") {
+	@shell("Settings · Selfship", "settings") {
 		<div class="settings-page">
 			<div class="settings-layout">
 				<nav class="settings-nav" aria-label="Settings sections">
@@ -14,7 +14,7 @@ templ settingsPageView(page settingsPage) {
 				<div class="settings-main">
 					<header class="settings-page-header">
 						<h1>Settings</h1>
-						<p class="settings-page-lead">Local daemon · stored in ~/.aptsy/config.yml</p>
+						<p class="settings-page-lead">Local daemon · stored in ~/.selfship/config.yml</p>
 					</header>
 					<section class="settings-section" id="settings-account">
 						<h2 class="settings-section-title">Account</h2>
@@ -29,7 +29,7 @@ templ settingsPageView(page settingsPage) {
 					</section>
 					if page.Saved {
 						<div role="alert" class="settings-banner settings-banner--success">
-							<span>Saved. The evaluation model applies on its next call. Other settings apply the next time Aptsy starts.</span>
+							<span>Saved. The evaluation model applies on its next call. Other settings apply the next time Selfship starts.</span>
 						</div>
 					}
 					if page.Error != "" {
@@ -80,7 +80,7 @@ templ settingsPageView(page settingsPage) {
 									<p class="settings-card-desc">Enable hooks for each coding agent installed on this machine.</p>
 								</div>
 								if len(page.Tools) == 0 {
-									<p class="settings-empty">No tools in the config file yet. <code class="settings-code">aptsy init</code> records the ones it finds.</p>
+									<p class="settings-empty">No tools in the config file yet. <code class="settings-code">selfship init</code> records the ones it finds.</p>
 								} else {
 									<ul class="settings-list">
 										for _, tool := range page.Tools {
@@ -196,7 +196,7 @@ templ settingsPageView(page settingsPage) {
 										<span class="settings-field-label">API key</span>
 										<input class="settings-control" type="password" name="api_key" autocomplete="off" placeholder={ keyPlaceholder(page) }/>
 									</label>
-									<p class="settings-hint">The key is stored in ~/.aptsy/evaluation_api_key, not in config.yml.</p>
+									<p class="settings-hint">The key is stored in ~/.selfship/evaluation_api_key, not in config.yml.</p>
 									<div class="settings-inline-actions">
 										<button
 											type="button"

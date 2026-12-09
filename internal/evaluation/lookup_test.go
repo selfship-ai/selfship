@@ -58,7 +58,7 @@ func TestLookupUsesLoginPath(t *testing.T) {
 }
 
 func TestDaemonPathFindsInstalledAgents(t *testing.T) {
-	if os.Getenv("APTSY_PATH_CHECK") == "" {
+	if os.Getenv("SELFSHIP_PATH_CHECK") == "" {
 		t.Skip()
 	}
 	t.Setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")

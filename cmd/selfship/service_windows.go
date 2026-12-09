@@ -47,7 +47,7 @@ func startBackground(args []string) error {
 	if err := waitServices(args, logPath, logOffset); err != nil {
 		return fmt.Errorf("did not become healthy: %w (see %s)", err, logPath)
 	}
-	fmt.Printf("aptsy started in the background.\nlog: %s\nRun aptsy start again after you sign in.\n", logPath)
+	fmt.Printf("selfship started in the background.\nlog: %s\nRun selfship start again after you sign in.\n", logPath)
 	return nil
 }
 
@@ -68,4 +68,19 @@ func removeService() error {
 
 func stopService() (bool, error) {
 	return false, nil
+}
+
+// removeLegacyService deletes the log folder an Aptsy install left. Windows had
+// no boot service; a running Aptsy daemon is stopped through its pid file,
+// which the migration renamed.
+func removeLegacyService() error {
+	base := os.Getenv("LOCALAPPDATA")
+	if base == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		base = filepath.Join(home, "AppData", "Local")
+	}
+	return os.RemoveAll(filepath.Join(base, legacyName))
 }
