@@ -41,7 +41,8 @@ func FromEnv() Endpoints {
 	}
 }
 
-// Credentials is ~/.selfship/sship-oss/credentials.json. Tokens are never logged.
+// Credentials is ~/.selfship/credentials.json, shared by every Selfship
+// product so one login covers them all. Tokens are never logged.
 type Credentials struct {
 	Issuer        string    `json:"issuer"`
 	ClientID      string    `json:"client_id"`
@@ -63,7 +64,7 @@ func (c Credentials) SignedIn() bool {
 
 // Path is the credential file for a home directory.
 func Path(home string) string {
-	return apphome.In(home, "credentials.json")
+	return apphome.InRoot(home, "credentials.json")
 }
 
 // Load reads the credential file. A missing file is ErrNotSignedIn.
@@ -84,7 +85,7 @@ func Load(home string) (Credentials, error) {
 
 // Save writes the credential file as mode 0600.
 func Save(home string, c Credentials) error {
-	dir := apphome.In(home)
+	dir := apphome.InRoot(home)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}

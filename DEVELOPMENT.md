@@ -294,7 +294,7 @@ pkg/                   # importable by other modules, including the hosted servi
 
 ## Rename from Aptsy
 
-This app keeps its files in `~/.selfship/sship-oss`. Other Selfship products get their own folders under `~/.selfship`, so uninstall removes `~/.selfship` only when it is empty.
+This app keeps its files in `~/.selfship/sship-oss`. Other Selfship products get their own folders under `~/.selfship`. The login is `~/.selfship/credentials.json`, so one `selfship login` covers every product, and `selfship logout` signs them all out. Uninstall removes `~/.selfship` and the login only when no other product folder is left. A login an older build kept in `~/.selfship/sship-oss` moves to `~/.selfship` on the next command.
 
 Selfship was called Aptsy. The first `selfship` command on a machine with `~/.aptsy` (except `version`, `help`, and `uninstall`) moves it into `~/.selfship/sship-oss`, keeping anything `~/.selfship/sship-oss` already has. It then points hook commands at `selfship-bridge`, renames the `aptsy` MCP entry to `selfship`, and renames the `# aptsy …` blocks in Codex, Hermes, and Goose config, the Goose plugin folder, and the installer's PATH comment. Other settings in those files are left alone. `aptsy.db` is renamed to `selfship.db` when the database is opened. `selfship start` removes the Aptsy boot service (`aptsy.service`, `ai.aptsy.daemon`) and stops a daemon recorded in `aptsy.pid`. `selfship uninstall` removes both names. `SELFSHIP_*` variables fall back to their `APTSY_*` spelling.
 

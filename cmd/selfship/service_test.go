@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -117,5 +118,26 @@ func TestDarwinPlistStartsAtBoot(t *testing.T) {
 		if !strings.Contains(plist, want) {
 			t.Fatalf("missing %q\n%s", want, plist)
 		}
+	}
+}
+
+func TestRemoveSharedRootIfUnused(t *testing.T) {
+	root := filepath.Join(t.TempDir(), ".selfship")
+	if err := os.MkdirAll(filepath.Join(root, "other-product"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "credentials.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	removeSharedRootIfUnused(root)
+	if _, err := os.Stat(filepath.Join(root, "credentials.json")); err != nil {
+		t.Fatalf("login removed while another product is installed: %v", err)
+	}
+	if err := os.Remove(filepath.Join(root, "other-product")); err != nil {
+		t.Fatal(err)
+	}
+	removeSharedRootIfUnused(root)
+	if _, err := os.Stat(root); !os.IsNotExist(err) {
+		t.Fatalf("~/.selfship should be removed: %v", err)
 	}
 }

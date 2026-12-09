@@ -274,9 +274,9 @@ try {
           Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
         }
       }
-      # ~/.selfship is shared with other Selfship products; remove it only when empty.
-      if ((Test-Path -LiteralPath $SelfshipRoot) -and -not (Get-ChildItem -LiteralPath $SelfshipRoot -Force)) {
-        Remove-Item -LiteralPath $SelfshipRoot -Force -ErrorAction SilentlyContinue
+      # ~/.selfship and its shared login go once no other Selfship product is there.
+      if ((Test-Path -LiteralPath $SelfshipRoot) -and -not (Get-ChildItem -LiteralPath $SelfshipRoot -Force | Where-Object { $_.Name -notin @('credentials.json', 'credentials.json.tmp') })) {
+        Remove-Item -LiteralPath $SelfshipRoot -Recurse -Force -ErrorAction SilentlyContinue
       }
       $logDir = Join-Path $env:LOCALAPPDATA 'selfship'
       if (Test-Path -LiteralPath $logDir) {

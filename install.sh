@@ -567,9 +567,11 @@ remove_named_install() {
     sudo rm -f "/usr/local/bin/${name}"
   fi
   if [[ "$name" == selfship ]]; then
-    # ~/.selfship is shared with other Selfship products; remove it only when empty.
     rm -rf "${HOME}/.selfship/sship-oss"
-    rmdir "${HOME}/.selfship" 2>/dev/null || true
+    # ~/.selfship and its shared login go once no other Selfship product is there.
+    if [[ -d "${HOME}/.selfship" ]] && [[ -z "$(find "${HOME}/.selfship" -mindepth 1 -maxdepth 1 ! -name credentials.json ! -name credentials.json.tmp -print -quit)" ]]; then
+      rm -rf "${HOME}/.selfship"
+    fi
   else
     rm -rf "${HOME}/.${name}"
   fi
