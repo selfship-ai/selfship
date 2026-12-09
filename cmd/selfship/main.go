@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/selfship-ai/selfship/internal/apphome"
+
 	"github.com/selfship-ai/selfship/internal/auth"
 	"github.com/selfship-ai/selfship/internal/config"
 	"github.com/selfship-ai/selfship/internal/evaluation"
@@ -32,7 +34,7 @@ func main() {
 	switch os.Args[1] {
 	case "version", "help", "-h", "--help", "uninstall":
 	default:
-		// Before anything reads ~/.selfship, move an install from before the rename.
+		// Before anything reads ~/.selfship/sship-oss, move an install from before the rename.
 		migrateLegacyInstall()
 	}
 
@@ -97,7 +99,7 @@ Usage:
   selfship whoami   Show the signed-in account. --verify asks aptsy.selfship.ai
   selfship init     Discover tools, install hooks, write config, and import previous chats
   selfship start    Start the daemon in the background, and start it on boot
-  selfship dev      Run in this terminal against ~/.selfship, without the boot service
+  selfship dev      Run in this terminal against ~/.selfship/sship-oss, without the boot service
   selfship stop      Stop the daemon until the next boot or selfship start
   selfship uninstall Remove the boot service, hooks, data, and the selfship command
   selfship status    Check daemon health
@@ -112,7 +114,7 @@ Usage:
 Flags (for start):
   -webserver-addr ADDR   Webserver listen address (default 127.0.0.1:45117)
   -mcp-addr ADDR         MCP listen address (default 127.0.0.1:45118)
-  -data-dir DIR          Data directory (default ~/.selfship/ingest_data)
+  -data-dir DIR          Data directory (default ~/.selfship/sship-oss/ingest_data)
   -log-json              Emit structured JSON logs
   -insecure-allow-remote Allow non-loopback binds
 `, loginUsage, accountUsage)
@@ -162,8 +164,8 @@ func runInit() int {
 	home, _ := os.UserHomeDir()
 	webserverAddr := "127.0.0.1:45117"
 	mcpAddr := "127.0.0.1:45118"
-	dataDir := filepath.Join(home, ".selfship", "ingest_data")
-	bridgePath := filepath.Join(home, ".selfship", "hooks", "selfship-bridge")
+	dataDir := apphome.In(home, "ingest_data")
+	bridgePath := apphome.In(home, "hooks", "selfship-bridge")
 
 	fmt.Println("\nInstalling hooks...")
 	if err := initpkg.InstallHooks(enabledTools, webserverAddr, bridgePath); err != nil {
@@ -182,7 +184,7 @@ func runInit() int {
 		fmt.Fprintf(os.Stderr, "Error saving evaluation model: %v\n", err)
 		return 1
 	}
-	fmt.Printf("  Config written to ~/.selfship/config.yml\n")
+	fmt.Printf("  Config written to ~/.selfship/sship-oss/config.yml\n")
 
 	// Tool clients connect as soon as their MCP config changes. Write those
 	// entries only after the server is answering, so the first connection works.
@@ -384,13 +386,13 @@ func promptAgentCredential(reader *bufio.Reader, id string) error {
 		if saved {
 			fmt.Print("Cursor API key is saved. Press enter to keep it, or paste a new one: ")
 		} else {
-			fmt.Print("Cursor API key (Dashboard → API Keys, or an Enterprise service account). Stored in ~/.selfship/evaluation_cursor_key: ")
+			fmt.Print("Cursor API key (Dashboard → API Keys, or an Enterprise service account). Stored in ~/.selfship/sship-oss/evaluation_cursor_key: ")
 		}
 	case "claude_code":
 		if saved {
 			fmt.Print("Claude setup token is saved. Press enter to keep it, or paste a new one: ")
 		} else {
-			fmt.Print("Claude setup token (run: claude setup-token). Stored in ~/.selfship/evaluation_claude_key: ")
+			fmt.Print("Claude setup token (run: claude setup-token). Stored in ~/.selfship/sship-oss/evaluation_claude_key: ")
 		}
 	}
 	key := trim(readLine(reader))
@@ -415,7 +417,7 @@ func promptOpenAI(reader *bufio.Reader, prev evaluation.Settings) error {
 	if model == "" {
 		return fmt.Errorf("choose a model for the endpoint")
 	}
-	fmt.Print("API key (stored in ~/.selfship/evaluation_api_key, not in config.yml): ")
+	fmt.Print("API key (stored in ~/.selfship/sship-oss/evaluation_api_key, not in config.yml): ")
 	key := trim(readLine(reader))
 	settings := prev
 	settings.Mode = evaluation.ModeOpenAI
@@ -703,7 +705,7 @@ func syncHermes(store *storage.Store) (int, error) {
 	}
 	res, err := hermes.Reconcile(hermes.Config{
 		Root:         hermes.DefaultRoot(),
-		BridgePath:   filepath.Join(home, ".selfship", "hooks", "selfship-bridge"),
+		BridgePath:   apphome.In(home, "hooks", "selfship-bridge"),
 		RegistryPath: filepath.Join(store.DataDir(), "hermes_profiles.json"),
 		Ingest: func(src hermes.SourceSession, h hermes.Home) error {
 			_, err := extract.Commit(store, src.ToStorage(h))

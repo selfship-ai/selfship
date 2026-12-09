@@ -18,7 +18,8 @@ try {
 
     $Repo = 'selfship-ai/selfship'
     $HomeDir = $env:USERPROFILE
-    $SelfshipHome = Join-Path $HomeDir '.selfship'
+    $SelfshipRoot = Join-Path $HomeDir '.selfship'
+    $SelfshipHome = Join-Path $SelfshipRoot 'sship-oss'
     $Log = Join-Path $SelfshipHome 'install.log'
     $Bindir = Join-Path (Join-Path $HomeDir '.local') 'bin'
     $HooksDir = Join-Path $SelfshipHome 'hooks'
@@ -273,6 +274,10 @@ try {
           Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
         }
       }
+      # ~/.selfship is shared with other Selfship products; remove it only when empty.
+      if ((Test-Path -LiteralPath $SelfshipRoot) -and -not (Get-ChildItem -LiteralPath $SelfshipRoot -Force)) {
+        Remove-Item -LiteralPath $SelfshipRoot -Force -ErrorAction SilentlyContinue
+      }
       $logDir = Join-Path $env:LOCALAPPDATA 'selfship'
       if (Test-Path -LiteralPath $logDir) {
         Remove-Item -LiteralPath $logDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -315,7 +320,7 @@ try {
       Remove-Aptsy
       Write-Info "Installing the selfship command to $Bindir."
       Install-Binary $selfshipSrc.FullName (Join-Path $Bindir 'selfship.exe')
-      # init writes hook commands as ~/.selfship/hooks/selfship-bridge with no .exe.
+      # init writes hook commands as ~/.selfship/sship-oss/hooks/selfship-bridge with no .exe.
       # Windows runs that path only when the file has that exact name.
       Install-Binary $bridgeSrc.FullName (Join-Path $HooksDir 'selfship-bridge')
       Install-Binary $bridgeSrc.FullName (Join-Path $HooksDir 'selfship-bridge.exe')

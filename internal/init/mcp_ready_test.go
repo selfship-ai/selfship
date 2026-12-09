@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/selfship-ai/selfship/internal/apphome"
 )
 
 func TestConfiguredTools(t *testing.T) {
@@ -99,7 +101,7 @@ func TestInstallMCPWhenListening(t *testing.T) {
 func TestRetargetLegacyListeners(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	if err := os.MkdirAll(filepath.Join(home, ".selfship"), 0o755); err != nil {
+	if err := os.MkdirAll(apphome.In(home), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
@@ -109,7 +111,7 @@ func TestRetargetLegacyListeners(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := "webserver:\n  addr: 127.0.0.1:8787\nmcp:\n  addr: 127.0.0.1:8788\ntools:\n  cursor:\n    enabled: true\n    home: " + home + "\n    hook_type: bridge\n"
-	if err := os.WriteFile(filepath.Join(home, ".selfship", "config.yml"), []byte(cfg), 0o644); err != nil {
+	if err := os.WriteFile(apphome.In(home, "config.yml"), []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	hook := `{"hooks":{"Stop":[{"hooks":[{"type":"http","url":"http://127.0.0.1:8787/webhook/claude_code"}]}]}}`
@@ -132,7 +134,7 @@ func TestRetargetLegacyListeners(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range []string{
-		filepath.Join(home, ".selfship", "config.yml"),
+		apphome.In(home, "config.yml"),
 		filepath.Join(home, ".claude", "settings.json"),
 		filepath.Join(home, ".cursor", "mcp.json"),
 	} {

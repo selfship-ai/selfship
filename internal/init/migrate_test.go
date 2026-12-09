@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/selfship-ai/selfship/internal/apphome"
 )
 
 func writeFile(t *testing.T, path, body string) {
@@ -30,7 +32,7 @@ func readFile(t *testing.T, path string) string {
 func TestMigrateHomeMovesLegacyDirectory(t *testing.T) {
 	home := t.TempDir()
 	legacy := filepath.Join(home, ".aptsy")
-	current := filepath.Join(home, ".selfship")
+	current := apphome.In(home)
 	writeFile(t, filepath.Join(legacy, "config.yml"), "# aptsy configuration\nwebserver:\n  data_dir: "+filepath.Join(legacy, "ingest_data")+"\n")
 	writeFile(t, filepath.Join(legacy, "credentials.json"), "{}")
 	writeFile(t, filepath.Join(legacy, "ingest_data", "aptsy.db"), "db")
@@ -64,7 +66,7 @@ func TestMigrateHomeMovesLegacyDirectory(t *testing.T) {
 func TestMigrateHomeMergesIntoExistingDirectory(t *testing.T) {
 	home := t.TempDir()
 	legacy := filepath.Join(home, ".aptsy")
-	current := filepath.Join(home, ".selfship")
+	current := apphome.In(home)
 	// The installer puts the new bridge and its log in place before migrating.
 	writeFile(t, filepath.Join(current, "hooks", "selfship-bridge"), "new")
 	writeFile(t, filepath.Join(current, "install.log"), "new log")
@@ -97,7 +99,7 @@ func TestMigrateHomeMergesIntoExistingDirectory(t *testing.T) {
 func TestMigrateHomeKeepsConflictingLegacyFiles(t *testing.T) {
 	home := t.TempDir()
 	legacy := filepath.Join(home, ".aptsy")
-	current := filepath.Join(home, ".selfship")
+	current := apphome.In(home)
 	writeFile(t, filepath.Join(current, "config.yml"), "new")
 	writeFile(t, filepath.Join(legacy, "config.yml"), "old")
 
@@ -130,7 +132,7 @@ func TestMigrateFromAptsyDoesNothingWithoutLegacyHome(t *testing.T) {
 }
 
 func TestRetargetCommand(t *testing.T) {
-	bridge := "/Users/me/.selfship/hooks/selfship-bridge"
+	bridge := "/Users/me/.selfship/sship-oss/hooks/selfship-bridge"
 	cases := map[string]string{
 		"/Users/me/.aptsy/hooks/aptsy-bridge cursor":            bridge + " cursor",
 		`"/Users/me/.aptsy/hooks/aptsy-bridge" codex`:           `"` + bridge + `" codex`,
@@ -152,7 +154,7 @@ func TestRetargetLegacyToolConfig(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	bridge := filepath.Join(home, ".selfship", "hooks", "selfship-bridge")
+	bridge := apphome.In(home, "hooks", "selfship-bridge")
 	old := filepath.Join(home, ".aptsy", "hooks", "aptsy-bridge")
 
 	cursor := filepath.Join(home, ".cursor", "hooks.json")
@@ -270,5 +272,13 @@ func TestRetargetKeepsPrivateFileMode(t *testing.T) {
 	}
 	if info.Mode().Perm() != 0o600 {
 		t.Fatalf("mode = %v, want 0600", info.Mode().Perm())
+	}
+}
+
+func TestRetargetMarkedContentMovesBridgeUnderProductFolder(t *testing.T) {
+	in := "hooks:\n  on_session_end:\n    - command: \"/Users/me/.aptsy/hooks/aptsy-bridge hermes\"\n"
+	want := "hooks:\n  on_session_end:\n    - command: \"/Users/me/.selfship/sship-oss/hooks/selfship-bridge hermes\"\n"
+	if got := retargetMarkedContent(in); got != want {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }

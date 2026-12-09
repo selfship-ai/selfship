@@ -3,8 +3,9 @@ package config
 import (
 	"flag"
 	"os"
-	"path/filepath"
 	"strconv"
+
+	"github.com/selfship-ai/selfship/internal/apphome"
 
 	"github.com/selfship-ai/selfship/internal/envname"
 )
@@ -29,7 +30,7 @@ func Default() Config {
 	return Config{
 		WebServerAddr: "127.0.0.1:45117",
 		MCPAddr:       "127.0.0.1:45118",
-		DataDir:       filepath.Join(home, ".selfship", "ingest_data"),
+		DataDir:       apphome.In(home, "ingest_data"),
 		LogJSON:       false,
 		AccountAPI:    "https://aptsy.selfship.ai",
 		AccountIssuer: "https://clerk.selfship.ai",
@@ -42,7 +43,7 @@ func Parse(args []string) (Config, error) {
 
 	// Load config file defaults first.
 	home, _ := os.UserHomeDir()
-	cfgFile := filepath.Join(home, ".selfship", "config.yml")
+	cfgFile := apphome.In(home, "config.yml")
 	if fileCfg, err := LoadConfigFile(cfgFile); err == nil {
 		cfg = mergeConfig(cfg, fileCfg)
 	}
@@ -89,7 +90,7 @@ type fileConfig struct {
 	LogJSON bool `yaml:"log_json"`
 }
 
-// LoadConfigFile reads ~/.selfship/config.yml and returns overrides.
+// LoadConfigFile reads ~/.selfship/sship-oss/config.yml and returns overrides.
 // The file init writes is nested (webserver.addr, mcp.addr). Flat keys are
 // still accepted when the nested value is empty.
 func LoadConfigFile(path string) (Config, error) {

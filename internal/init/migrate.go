@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/selfship-ai/selfship/internal/apphome"
 	"github.com/selfship-ai/selfship/pkg/hermes"
 )
 
@@ -20,13 +21,13 @@ func LegacyHome() string {
 	return filepath.Join(home, "."+legacyName)
 }
 
-// BridgePath returns ~/.selfship/hooks/selfship-bridge, the command hooks run.
+// BridgePath returns ~/.selfship/sship-oss/hooks/selfship-bridge, the command hooks run.
 func BridgePath() string {
 	return filepath.Join(SelfshipHome(), "hooks", "selfship-bridge")
 }
 
 // MigrateFromAptsy moves an install made before the rename onto Selfship names.
-// It moves ~/.aptsy into ~/.selfship and points hook and MCP entries in tool
+// It moves ~/.aptsy into ~/.selfship/sship-oss and points hook and MCP entries in tool
 // configs at the new bridge and server name. Other settings in those files are
 // left as they are. It does nothing when there is nothing to move, so every
 // command can call it. Returned notes are things the user should know about.
@@ -78,6 +79,9 @@ func migrateHome(home, legacy, current string) ([]string, error) {
 
 	var notes []string
 	if _, err := os.Stat(current); os.IsNotExist(err) {
+		if err := os.MkdirAll(filepath.Dir(current), 0o755); err != nil {
+			return nil, err
+		}
 		if err := os.Rename(legacy, current); err != nil {
 			return nil, fmt.Errorf("move %s to %s: %w", legacy, current, err)
 		}
@@ -330,7 +334,7 @@ func retargetMarkedContent(content string) string {
 			}
 		}
 		if strings.Contains(line, "command:") && strings.Contains(line, legacyName+"-bridge") {
-			lines[i] = strings.ReplaceAll(strings.ReplaceAll(lines[i], "."+legacyName, ".selfship"), legacyName+"-bridge", "selfship-bridge")
+			lines[i] = legacyCommandReplacer.Replace(lines[i])
 		}
 	}
 	return strings.Join(lines, "\n")
@@ -414,3 +418,11 @@ func removeIfEmpty(dir string) {
 		_ = os.Remove(dir)
 	}
 }
+
+// legacyCommandReplacer rewrites an Aptsy bridge command line to the Selfship
+// bridge under ~/.selfship/sship-oss.
+var legacyCommandReplacer = strings.NewReplacer(
+	"."+legacyName+"/", apphome.Root+"/"+apphome.Product+"/",
+	"."+legacyName+`\`, apphome.Root+`\`+apphome.Product+`\`,
+	legacyName+"-bridge", "selfship-bridge",
+)

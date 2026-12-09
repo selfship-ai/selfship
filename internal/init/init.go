@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/selfship-ai/selfship/internal/apphome"
+
 	"github.com/selfship-ai/selfship/pkg/hermes"
 	"gopkg.in/yaml.v3"
 )
@@ -77,10 +79,9 @@ func toolHome(name, home string) string {
 	return ""
 }
 
-// SelfshipHome returns ~/.selfship.
+// SelfshipHome returns ~/.selfship/sship-oss, this product's folder.
 func SelfshipHome() string {
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".selfship")
+	return apphome.Dir()
 }
 
 // ConfigYAML generates the config file content.
@@ -105,7 +106,7 @@ tools:
 	return s
 }
 
-// WriteConfig writes the config.yml to ~/.selfship/config.yml
+// WriteConfig writes the config.yml to ~/.selfship/sship-oss/config.yml
 func WriteConfig(tools []Tool, webserverAddr, mcpAddr, dataDir string) error {
 	dir := SelfshipHome()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -294,7 +295,7 @@ func installOpenHandsHook(t Tool, bridgePath string) error {
 	})
 }
 
-// ConfiguredTools reads the tools selfship init wrote to ~/.selfship/config.yml.
+// ConfiguredTools reads the tools selfship init wrote to ~/.selfship/sship-oss/config.yml.
 // A missing file returns an empty list. mcpAddr defaults to 127.0.0.1:45118.
 func ConfiguredTools() (mcpAddr string, tools []Tool, err error) {
 	data, err := os.ReadFile(filepath.Join(SelfshipHome(), "config.yml"))

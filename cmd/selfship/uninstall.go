@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/selfship-ai/selfship/internal/apphome"
 	initpkg "github.com/selfship-ai/selfship/internal/init"
 	"golang.org/x/term"
 )
@@ -59,19 +60,21 @@ func runUninstall() int {
 		return 1
 	}
 
-	fmt.Println("Removing ~/.selfship ...")
+	fmt.Println("Removing ~/.selfship/sship-oss ...")
 	for _, dir := range []string{initpkg.SelfshipHome(), initpkg.LegacyHome()} {
 		if err := os.RemoveAll(dir); err != nil {
 			fmt.Fprintf(os.Stderr, "selfship: %v\n", err)
 			return 1
 		}
 	}
+	// ~/.selfship is shared with other Selfship products; remove it only when empty.
+	_ = os.Remove(apphome.RootDir())
 	fmt.Println("Selfship has been uninstalled.")
 	return 0
 }
 
 func confirmUninstall() bool {
-	fmt.Fprint(os.Stderr, "Uninstall Selfship? This removes the boot service, hooks, ~/.selfship, and the selfship command. [y/N]: ")
+	fmt.Fprint(os.Stderr, "Uninstall Selfship? This removes the boot service, hooks, ~/.selfship/sship-oss, and the selfship command. [y/N]: ")
 	reader := bufio.NewReader(os.Stdin)
 	if !stdinIsTerminal() {
 		tty, err := os.Open("/dev/tty")

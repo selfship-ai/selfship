@@ -27,11 +27,11 @@ let agentKeyFor = "";
 const agentKeyCopy = {
   cursor: {
     name: "API key",
-    hint: "A user API key from Cursor Dashboard → API Keys, or an Enterprise service account key. Stored in ~/.selfship/evaluation_cursor_key, not in config.yml.",
+    hint: "A user API key from Cursor Dashboard → API Keys, or an Enterprise service account key. Stored in ~/.selfship/sship-oss/evaluation_cursor_key, not in config.yml.",
   },
   claude_code: {
     name: "Setup token",
-    hint: "Run claude setup-token and paste the token. It works on Pro, Max, Team, and Enterprise. A Console key starting with sk-ant-api is accepted too. Stored in ~/.selfship/evaluation_claude_key, not in config.yml.",
+    hint: "Run claude setup-token and paste the token. It works on Pro, Max, Team, and Enterprise. A Console key starting with sk-ant-api is accepted too. Stored in ~/.selfship/sship-oss/evaluation_claude_key, not in config.yml.",
   },
 };
 

@@ -111,7 +111,7 @@ func stopRecordedProcess() error {
 }
 
 // stopLegacyProcess stops a daemon started before the Aptsy rename. Its pid
-// file is aptsy.pid, in ~/.aptsy or in ~/.selfship after the move.
+// file is aptsy.pid, in ~/.aptsy or in ~/.selfship/sship-oss after the move.
 func stopLegacyProcess() {
 	for _, dir := range []string{initpkg.SelfshipHome(), initpkg.LegacyHome()} {
 		path := filepath.Join(dir, legacyName+".pid")

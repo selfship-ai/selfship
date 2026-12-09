@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 
 bin=./dist/selfship
 bridge=./dist/selfship-bridge
-hook_bridge="${HOME}/.selfship/hooks/selfship-bridge"
+hook_bridge="${HOME}/.selfship/sship-oss/hooks/selfship-bridge"
 pid=""
 
 copy_bridge() {

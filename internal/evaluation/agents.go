@@ -252,11 +252,11 @@ func inspect(tool initpkg.Tool) Agent {
 		if bin, args, _, ok := acpCommand("claude_code"); ok {
 			agent.Callable = true
 			noteCommand(&agent, bin, args)
-			agent.Reason = "Uses the Claude Code ACP adapter. Selfship signs in with the setup token stored in ~/.selfship/evaluation_claude_key."
+			agent.Reason = "Uses the Claude Code ACP adapter. Selfship signs in with the setup token stored in ~/.selfship/sship-oss/evaluation_claude_key."
 		} else if bin, err := cliBinary("claude_code"); err == nil {
 			agent.Callable = true
 			noteCommand(&agent, bin, []string{"-p", "--tools", `""`})
-			agent.Reason = "Uses the Claude Code CLI with tools and hooks turned off. Selfship signs in with the setup token stored in ~/.selfship/evaluation_claude_key."
+			agent.Reason = "Uses the Claude Code CLI with tools and hooks turned off. Selfship signs in with the setup token stored in ~/.selfship/sship-oss/evaluation_claude_key."
 		} else {
 			agent.Reason = "Claude Code is installed, and the claude command is not on PATH."
 			noteCommand(&agent, "claude", []string{"-p", "--tools", `""`})
@@ -265,7 +265,7 @@ func inspect(tool initpkg.Tool) Agent {
 		if bin, args, _, ok := acpCommand("cursor"); ok {
 			agent.Callable = true
 			noteCommand(&agent, bin, args)
-			agent.Reason = "Uses the Cursor agent over ACP (cursor-agent acp). Selfship signs in with the API key stored in ~/.selfship/evaluation_cursor_key. Selfship does not give it files or a terminal."
+			agent.Reason = "Uses the Cursor agent over ACP (cursor-agent acp). Selfship signs in with the API key stored in ~/.selfship/sship-oss/evaluation_cursor_key. Selfship does not give it files or a terminal."
 		} else {
 			agent.Reason = "Cursor is installed, and the agent command is not on PATH."
 			noteCommand(&agent, "cursor-agent", []string{"acp"})

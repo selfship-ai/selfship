@@ -20,7 +20,7 @@ type ToolConfig struct {
 	HookType string
 }
 
-// Document is the editable contents of ~/.selfship/config.yml.
+// Document is the editable contents of ~/.selfship/sship-oss/config.yml.
 // Secrets (API keys, SELFSHIP_TOKEN) are not part of it.
 type Document struct {
 	Version       int

@@ -38,11 +38,11 @@ func TestDiscoverSkipsDeletedAndIncomplete(t *testing.T) {
 func TestEnsureHooksReplacesLegacyAndKeepsOthers(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yaml")
-	in := "model: local\nhooks:\n  pre_tool_call:\n    - command: /usr/bin/other\n  on_session_end:\n    - command: /Users/me/.selfship/hooks/sslearn-bridge hermes\nprompt: keep\n"
+	in := "model: local\nhooks:\n  pre_tool_call:\n    - command: /usr/bin/other\n  on_session_end:\n    - command: /Users/me/.selfship/sship-oss/hooks/sslearn-bridge hermes\nprompt: keep\n"
 	if err := os.WriteFile(path, []byte(in), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	command := "/Users/me/.selfship/hooks/selfship-bridge hermes " + dir
+	command := "/Users/me/.selfship/sship-oss/hooks/selfship-bridge hermes " + dir
 	if err := ensureHooks(path, command); err != nil {
 		t.Fatal(err)
 	}

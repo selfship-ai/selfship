@@ -17,8 +17,8 @@ set -euo pipefail
 REPO="selfship-ai/selfship"
 NON_INTERACTIVE=false
 UNINSTALL=false
-LOG="${HOME}/.selfship/install.log"
-PIDFILE="${HOME}/.selfship/selfship.pid"
+LOG="${HOME}/.selfship/sship-oss/install.log"
+PIDFILE="${HOME}/.selfship/sship-oss/selfship.pid"
 
 usage() {
   cat <<'EOF'
@@ -31,7 +31,7 @@ Usage: install.sh [--non-interactive] [--uninstall]
   --non-interactive   skip questions. Uses /usr/local/bin when writable,
                       otherwise ~/.local/bin. Starts the daemon, then
                       configures every discovered tool.
-  --uninstall         remove the boot service, hooks, ~/.selfship, and
+  --uninstall         remove the boot service, hooks, ~/.selfship/sship-oss, and
                       the selfship command. Does not download a release.
 
   On Windows, run the PowerShell installer instead:
@@ -370,7 +370,7 @@ mcp_up() { curl -sf -o /dev/null --max-time 2 "http://127.0.0.1:45118/health"; }
 legacy_up() { curl -sf -o /dev/null --max-time 2 "http://127.0.0.1:8787/health"; }
 
 run_init() {
-  local config="${HOME}/.selfship/config.yml" answer
+  local config="${HOME}/.selfship/sship-oss/config.yml" answer
   info ""
   if [[ -f "$config" ]]; then
     if [[ "$NON_INTERACTIVE" == true ]] || ! has_terminal; then
@@ -566,11 +566,17 @@ remove_named_install() {
   if [[ -f "/usr/local/bin/${name}" ]]; then
     sudo rm -f "/usr/local/bin/${name}"
   fi
-  rm -rf "${HOME}/.${name}"
+  if [[ "$name" == selfship ]]; then
+    # ~/.selfship is shared with other Selfship products; remove it only when empty.
+    rm -rf "${HOME}/.selfship/sship-oss"
+    rmdir "${HOME}/.selfship" 2>/dev/null || true
+  else
+    rm -rf "${HOME}/.${name}"
+  fi
 }
 
 uninstall_without_cli() {
-  printf '%s\n' "Removing the boot service, the selfship command, and ~/.selfship."
+  printf '%s\n' "Removing the boot service, the selfship command, and ~/.selfship/sship-oss."
   printf '%s\n' "Hook entries in other tools are removed when selfship uninstall is available."
   remove_named_install selfship
   remove_named_install aptsy
@@ -665,7 +671,7 @@ main() {
     run_uninstall
     return
   fi
-  mkdir -p "${HOME}/.selfship"
+  mkdir -p "${HOME}/.selfship/sship-oss"
   touch "$LOG"
   detect_target
   resolve_release
@@ -673,10 +679,10 @@ main() {
   retire_aptsy
   choose_bindir
   install_file "$WORK/selfship" "$BINDIR" selfship
-  install_file "$WORK/selfship-bridge" "${HOME}/.selfship/hooks" selfship-bridge
+  install_file "$WORK/selfship-bridge" "${HOME}/.selfship/sship-oss/hooks" selfship-bridge
   SELFSHIP="${BINDIR}/selfship"
   info "Installed ${SELFSHIP}"
-  info "Installed ${HOME}/.selfship/hooks/selfship-bridge"
+  info "Installed ${HOME}/.selfship/sship-oss/hooks/selfship-bridge"
   wire_shell_path
   "$SELFSHIP" version </dev/null || true
   if [[ "$NON_INTERACTIVE" == true ]] || ! has_terminal; then

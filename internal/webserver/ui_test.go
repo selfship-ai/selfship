@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/selfship-ai/selfship/internal/apphome"
+
 	"github.com/selfship-ai/selfship/internal/config"
 	"github.com/selfship-ai/selfship/internal/evaluation"
 	"github.com/selfship-ai/selfship/internal/webserver"
@@ -472,7 +474,7 @@ func TestSettingsSave(t *testing.T) {
 	if ct := bad.Header().Get("Content-Type"); !strings.Contains(ct, "text/html") {
 		t.Fatalf("error content type = %q", ct)
 	}
-	if _, err := os.Stat(filepath.Join(home, ".selfship", "evaluation_api_key")); !os.IsNotExist(err) {
+	if _, err := os.Stat(apphome.In(home, "evaluation_api_key")); !os.IsNotExist(err) {
 		t.Fatal("invalid endpoint wrote an API key")
 	}
 
@@ -521,7 +523,7 @@ func TestSettingsSave(t *testing.T) {
 	if endpoint.Code != http.StatusSeeOther {
 		t.Fatalf("endpoint save status = %d body=%s", endpoint.Code, endpoint.Body.String())
 	}
-	text, err := os.ReadFile(filepath.Join(home, ".selfship", "config.yml"))
+	text, err := os.ReadFile(apphome.In(home, "config.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -552,7 +554,7 @@ func TestSettingsSave(t *testing.T) {
 func TestSettingsRoundTrip(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	path := filepath.Join(home, ".selfship", "config.yml")
+	path := apphome.In(home, "config.yml")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -643,7 +645,7 @@ func TestSettingsRoundTrip(t *testing.T) {
 func TestSettingsSaveKeepsFileWhenEvaluationIsRejected(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	path := filepath.Join(home, ".selfship", "config.yml")
+	path := apphome.In(home, "config.yml")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}

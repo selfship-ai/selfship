@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/selfship-ai/selfship/internal/apphome"
+
 	initpkg "github.com/selfship-ai/selfship/internal/init"
 	"github.com/selfship-ai/selfship/pkg/inference"
 )
@@ -17,7 +19,7 @@ import (
 func TestSaveKeepsToolsAndOmitsKey(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	path := filepath.Join(home, ".selfship", "config.yml")
+	path := apphome.In(home, "config.yml")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -503,7 +505,7 @@ func TestSavePreservesInitConfig(t *testing.T) {
 	tools := []initpkg.Tool{{
 		Name: "cursor", HomeDir: "/tmp/cursor", HookType: "bridge", Enabled: true,
 	}}
-	if err := initpkg.WriteConfig(tools, "127.0.0.1:45117", "127.0.0.1:45118", filepath.Join(home, ".selfship", "ingest_data")); err != nil {
+	if err := initpkg.WriteConfig(tools, "127.0.0.1:45117", "127.0.0.1:45118", apphome.In(home, "ingest_data")); err != nil {
 		t.Fatal(err)
 	}
 	if err := Save(Settings{

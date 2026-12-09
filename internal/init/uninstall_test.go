@@ -44,7 +44,7 @@ func TestStripHooksRemovesFileWhenOnlySelfshipRemains(t *testing.T) {
 	body := `{
   "version": 1,
   "hooks": {
-    "stop": [{"command": "/Users/me/.selfship/hooks/selfship-bridge cursor"}]
+    "stop": [{"command": "/Users/me/.selfship/sship-oss/hooks/selfship-bridge cursor"}]
   }
 }`
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
@@ -87,7 +87,7 @@ func TestStripMCPKeepsOtherServers(t *testing.T) {
 }
 
 func TestStripSelfshipBlocksKeepsSurroundingConfig(t *testing.T) {
-	in := "model: local\n\n# selfship hooks\nhooks:\n  on_session_end:\n    - command: \"/Users/me/.selfship/hooks/selfship-bridge hermes\"\n\n# selfship mcp\nmcp_servers:\n  selfship:\n    url: \"http://127.0.0.1:45118/mcp\"\n\nprompt: keep\n"
+	in := "model: local\n\n# selfship hooks\nhooks:\n  on_session_end:\n    - command: \"/Users/me/.selfship/sship-oss/hooks/selfship-bridge hermes\"\n\n# selfship mcp\nmcp_servers:\n  selfship:\n    url: \"http://127.0.0.1:45118/mcp\"\n\nprompt: keep\n"
 	got := stripSelfshipBlocks(in)
 	if strings.Contains(got, "selfship") {
 		t.Fatalf("block remained:\n%s", got)
@@ -127,7 +127,7 @@ func TestRemoveInstalledConfigLeavesOtherApprovals(t *testing.T) {
 	}
 	allow := `{
   "approvals": [
-    {"event": "on_session_end", "command": "/Users/me/.selfship/hooks/selfship-bridge hermes", "approved_at": "2026-01-01T00:00:00Z"},
+    {"event": "on_session_end", "command": "/Users/me/.selfship/sship-oss/hooks/selfship-bridge hermes", "approved_at": "2026-01-01T00:00:00Z"},
     {"event": "on_session_end", "command": "/usr/bin/other", "approved_at": "2026-01-01T00:00:00Z"}
   ]
 }`
@@ -162,7 +162,7 @@ func TestRemoveInstalledConfigStripsProfileHooks(t *testing.T) {
 	if err := os.MkdirAll(profile, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cfg := "model: local\nhooks:\n  pre_tool_call:\n    - command: /usr/bin/other\n  on_session_end:\n    - command: \"/Users/me/.selfship/hooks/selfship-bridge hermes /profiles/investor\"\nprompt: keep\n"
+	cfg := "model: local\nhooks:\n  pre_tool_call:\n    - command: /usr/bin/other\n  on_session_end:\n    - command: \"/Users/me/.selfship/sship-oss/hooks/selfship-bridge hermes /profiles/investor\"\nprompt: keep\n"
 	if err := os.WriteFile(filepath.Join(profile, "config.yaml"), []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)
 	}
