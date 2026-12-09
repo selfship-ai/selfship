@@ -14,7 +14,6 @@ import (
 
 	"github.com/selfship-ai/selfship/internal/apphome"
 
-	"github.com/selfship-ai/selfship/internal/auth"
 	"github.com/selfship-ai/selfship/internal/config"
 	"github.com/selfship-ai/selfship/internal/evaluation"
 	initpkg "github.com/selfship-ai/selfship/internal/init"
@@ -40,21 +39,9 @@ func main() {
 
 	switch os.Args[1] {
 	case "init":
-		if code := checkAccount(); code != 0 {
-			os.Exit(code)
-		}
 		os.Exit(runInit())
 	case "start":
-		if code := checkAccount(); code != 0 {
-			os.Exit(code)
-		}
 		os.Exit(runStart())
-	case "login":
-		os.Exit(runLogin())
-	case "logout":
-		os.Exit(runLogout())
-	case "whoami":
-		os.Exit(runWhoami())
 	case "run":
 		os.Exit(runService())
 	case "dev":
@@ -81,22 +68,9 @@ func main() {
 }
 
 func usage() {
-	loginUsage := "Sign in to the hosted service with a browser. Optional in this build"
-	accountUsage := `An account is optional in this build. Without one, chats are captured and
-kept on this machine, and the local UI and MCP server work. selfship login adds
-the hosted service. A signed-in daemon keeps capturing if the token expires.`
-	if auth.LoginRequired() {
-		loginUsage = "Sign in with a browser. Required before init and start"
-		accountUsage = `A credential file must exist before init or start. After that the daemon keeps
-capturing even if the token expires. selfship dev does not require a login.`
-	}
 	fmt.Fprintf(os.Stderr, `selfship — local agent chat capture daemon
 
 Usage:
-  selfship login    %s
-                 --if-needed   skip the browser when this machine is already signed in
-  selfship logout   Revoke the Selfship login on this machine
-  selfship whoami   Show the signed-in account. --verify asks aptsy.selfship.ai
   selfship init     Discover tools, install hooks, write config, and import previous chats
   selfship start    Start the daemon in the background, and start it on boot
   selfship dev      Run in this terminal against ~/.selfship/sship-oss, without the boot service
@@ -109,15 +83,13 @@ Usage:
   selfship analyse  Look at your chats now and propose skills
   selfship version  Print version info
 
-%s
-
 Flags (for start):
   -webserver-addr ADDR   Webserver listen address (default 127.0.0.1:45117)
   -mcp-addr ADDR         MCP listen address (default 127.0.0.1:45118)
   -data-dir DIR          Data directory (default ~/.selfship/sship-oss/ingest_data)
   -log-json              Emit structured JSON logs
   -insecure-allow-remote Allow non-loopback binds
-`, loginUsage, accountUsage)
+`)
 }
 
 func runInit() int {
@@ -549,10 +521,8 @@ func runStatus() int {
 	printEvaluation()
 
 	if wsResp == nil && mcpResp == nil {
-		printAccount()
 		return 1
 	}
-	printAccount()
 	return 0
 }
 
@@ -572,19 +542,6 @@ func printEvaluation() {
 		return
 	}
 	fmt.Printf("evaluation: %s\n", cfg.ChatModel)
-}
-
-func printAccount() {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return
-	}
-	creds, err := auth.Load(home)
-	if err != nil {
-		fmt.Printf("account:   not signed in\n")
-		return
-	}
-	fmt.Printf("%s\n", auth.Summary(creds))
 }
 
 func runSync() int {

@@ -6,8 +6,8 @@ import (
 )
 
 // Scripts and services often run with stdin from /dev/null, which is a character
-// device. It must not count as a person at the terminal, or selfship login waits out
-// the device code with nobody to finish it.
+// device. It must not count as a person at the terminal, or selfship uninstall reads
+// its confirmation from that stdin instead of /dev/tty.
 func TestDevNullIsNotATerminal(t *testing.T) {
 	f, err := os.Open(os.DevNull)
 	if err != nil {

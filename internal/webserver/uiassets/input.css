@@ -137,30 +137,15 @@ h2 {
   padding: 0.5rem 0.5rem 1rem;
   border-top: 1px solid color-mix(in oklab, var(--color-base-300) 80%, transparent);
 }
-.app-sidebar-account {
-  margin-top: 0.625rem;
+.app-sidebar-version {
+  margin: 0.625rem 0 0;
   padding: 0.5rem 0.625rem 0;
   border-top: 1px solid color-mix(in oklab, var(--color-base-300) 65%, transparent);
-}
-.app-sidebar-account-line {
-  margin: 0;
   font-size: 0.6875rem;
   line-height: 1.35;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.app-sidebar-account-line + .app-sidebar-account-line {
-  margin-top: 0.2rem;
-}
-.app-sidebar-account-email {
-  font-weight: 500;
-  color: color-mix(in oklab, var(--color-base-content) 82%, transparent);
-}
-.app-sidebar-account-version {
-  color: color-mix(in oklab, var(--color-base-content) 52%, transparent);
-}
-.app-sidebar-account-muted {
   color: color-mix(in oklab, var(--color-base-content) 52%, transparent);
 }
 .app-nav-item {

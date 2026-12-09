@@ -274,7 +274,7 @@ try {
           Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
         }
       }
-      # ~/.selfship and its shared login go once no other Selfship product is there.
+      # ~/.selfship goes once no other Selfship product is there, with any credentials.json an older build left.
       if ((Test-Path -LiteralPath $SelfshipRoot) -and -not (Get-ChildItem -LiteralPath $SelfshipRoot -Force | Where-Object { $_.Name -notin @('credentials.json', 'credentials.json.tmp') })) {
         Remove-Item -LiteralPath $SelfshipRoot -Recurse -Force -ErrorAction SilentlyContinue
       }
@@ -331,28 +331,6 @@ try {
       & $Selfship version
     } finally {
       Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
-    }
-
-    if ($NonInteractive -or -not (Test-Prompt)) {
-      Write-Info 'This install cannot open a browser. Run: selfship login; selfship init; selfship start'
-      return
-    }
-    # whoami is checked first so a release that does not yet understand
-    # "login --if-needed" still keeps an existing account.
-    $summary = ''
-    try { $summary = (& $Selfship whoami 2>&1 | Out-String).Trim() } catch { $summary = '' }
-    $signedOut = $summary -like 'account: signed out*' -or $summary -like '*unreadable or empty*' -or $summary -eq ''
-    $signedIn = -not $signedOut -and $summary -like 'account: *'
-    if ($signedIn) {
-      Write-Info $summary
-      Write-Info 'Already signed in. Leaving the existing account in place.'
-    } else {
-      Write-Info 'Sign in to your free Selfship account. A browser will open.'
-      & $Selfship login --if-needed
-      if ($LASTEXITCODE -ne 0) {
-        Write-Info 'Sign-in did not finish. Run: selfship login; selfship init; selfship start'
-        return
-      }
     }
 
     $running = (Test-Up 'http://127.0.0.1:45117/health') -or (Test-Up 'http://127.0.0.1:8787/health')

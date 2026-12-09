@@ -18,9 +18,6 @@ type Config struct {
 	LogJSON             bool
 	AllowRemote         bool
 	AuthToken           string
-	AccountAPI          string
-	AccountIssuer       string
-	CLIClientID         string
 	InsecureAllowRemote bool
 }
 
@@ -32,8 +29,6 @@ func Default() Config {
 		MCPAddr:       "127.0.0.1:45118",
 		DataDir:       apphome.In(home, "ingest_data"),
 		LogJSON:       false,
-		AccountAPI:    "https://aptsy.selfship.ai",
-		AccountIssuer: "https://clerk.selfship.ai",
 	}
 }
 
@@ -68,9 +63,6 @@ func Parse(args []string) (Config, error) {
 	cfg.InsecureAllowRemote = envBool("INSECURE_ALLOW_REMOTE", *allowRemote)
 	cfg.AllowRemote = cfg.InsecureAllowRemote
 	cfg.AuthToken = envname.Or("TOKEN", cfg.AuthToken)
-	cfg.AccountAPI = envname.Or("API_URL", cfg.AccountAPI)
-	cfg.AccountIssuer = envname.Or("ISSUER", cfg.AccountIssuer)
-	cfg.CLIClientID = envname.Get("CLI_CLIENT_ID")
 
 	return cfg, nil
 }

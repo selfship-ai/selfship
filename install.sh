@@ -568,7 +568,7 @@ remove_named_install() {
   fi
   if [[ "$name" == selfship ]]; then
     rm -rf "${HOME}/.selfship/sship-oss"
-    # ~/.selfship and its shared login go once no other Selfship product is there.
+    # ~/.selfship goes once no other Selfship product is there, with any credentials.json an older build left.
     if [[ -d "${HOME}/.selfship" ]] && [[ -z "$(find "${HOME}/.selfship" -mindepth 1 -maxdepth 1 ! -name credentials.json ! -name credentials.json.tmp -print -quit)" ]]; then
       rm -rf "${HOME}/.selfship"
     fi
@@ -618,30 +618,6 @@ run_uninstall() {
   exit "$status"
 }
 
-# sign_in_if_needed opens the browser only when this machine has no usable
-# session. whoami is checked first so a release that does not yet understand
-# "login --if-needed" still keeps an existing account.
-sign_in_if_needed() {
-  local summary
-  summary="$("$SELFSHIP" whoami 2>/dev/null || true)"
-  case "$summary" in
-    "account: signed out"*|*"unreadable or empty"*|"")
-      ;;
-    "account: "*)
-      info "$summary"
-      info "Already signed in. Leaving the existing account in place."
-      return 0
-      ;;
-    *)
-      ;;
-  esac
-  info "Sign in to your free Selfship account. A browser will open."
-  if ! "$SELFSHIP" login --if-needed </dev/tty; then
-    info "Sign-in did not finish. Run: selfship login && selfship init && selfship start"
-    return 1
-  fi
-}
-
 # Git Bash can run this file. PowerShell cannot. Hand off before any Unix install step.
 handoff_windows() {
   case "$(uname -s)" in
@@ -687,13 +663,6 @@ main() {
   info "Installed ${HOME}/.selfship/sship-oss/hooks/selfship-bridge"
   wire_shell_path
   "$SELFSHIP" version </dev/null || true
-  if [[ "$NON_INTERACTIVE" == true ]] || ! has_terminal; then
-    info "This install cannot open a browser. Run: selfship login && selfship init && selfship start"
-    return 0
-  fi
-  if ! sign_in_if_needed; then
-    return 0
-  fi
   maybe_start
   run_init
   print_install_welcome

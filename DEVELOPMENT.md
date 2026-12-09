@@ -9,7 +9,7 @@ Hooks notify the daemon. Extractors then read each tool's local transcript and s
 
 The playbook learning pipeline (episodes, signals, reflections, bullets, retrieval, promotion) was removed in migration 7. The evaluation runtime that lets Selfship call Cursor, Claude Code, Codex, Hermes, Goose, OpenCode, or an OpenAI-compatible endpoint is still configured at `selfship init` or in the settings page. Cursor needs an API key and Claude Code needs a `claude setup-token` token; both are stored under `~/.selfship/sship-oss`, not in `config.yml`. The daemon runs them with that key, including when nobody is logged into the desktop.
 
-Runs local services in one process. Release builds (the installer and GitHub releases) require a free account at [aptsy.selfship.ai](https://aptsy.selfship.ai) before `selfship init` or `selfship start`. Sign in with `selfship login`. Capture continues after that even if the token later expires. Builds from source (`make build`, `go build`) do not require an account: `init` and `start` print a notice and continue. GoReleaser turns the requirement on with `-X github.com/selfship-ai/selfship/internal/auth.loginRequired=true`. The hosted MCP for cloud agents is `https://aptsy.selfship.ai/mcp`.
+Runs local services in one process. No account or sign-in is needed, in release builds or builds from source. The hosted MCP for cloud agents is `https://aptsy.selfship.ai/mcp`.
 
 | Service    | Default address      | Purpose                          |
 |------------|----------------------|----------------------------------|
@@ -268,7 +268,6 @@ cmd/
 
 internal/              # the daemon; not importable by other modules
   app/                 # orchestrates webserver + MCP
-  auth/                # selfship login, credentials
   config/              # flags + env + config.yml
   webserver/           # hook ingestion, raw events, spool replay, local UI
   mcp/                 # session and message inspect
@@ -294,7 +293,7 @@ pkg/                   # importable by other modules, including the hosted servi
 
 ## Rename from Aptsy
 
-This app keeps its files in `~/.selfship/sship-oss`. Other Selfship products get their own folders under `~/.selfship`. The login is `~/.selfship/credentials.json`, so one `selfship login` covers every product, and `selfship logout` signs them all out. Uninstall removes `~/.selfship` and the login only when no other product folder is left. A login an older build kept in `~/.selfship/sship-oss` moves to `~/.selfship` on the next command.
+This app keeps its files in `~/.selfship/sship-oss`. Other Selfship products get their own folders under `~/.selfship`. Uninstall removes `~/.selfship` only when no other product folder is left, along with any `credentials.json` an older build left there.
 
 Selfship was called Aptsy. The first `selfship` command on a machine with `~/.aptsy` (except `version`, `help`, and `uninstall`) moves it into `~/.selfship/sship-oss`, keeping anything `~/.selfship/sship-oss` already has. It then points hook commands at `selfship-bridge`, renames the `aptsy` MCP entry to `selfship`, and renames the `# aptsy …` blocks in Codex, Hermes, and Goose config, the Goose plugin folder, and the installer's PATH comment. Other settings in those files are left alone. `aptsy.db` is renamed to `selfship.db` when the database is opened. `selfship start` removes the Aptsy boot service (`aptsy.service`, `ai.aptsy.daemon`) and stops a daemon recorded in `aptsy.pid`. `selfship uninstall` removes both names. `SELFSHIP_*` variables fall back to their `APTSY_*` spelling.
 

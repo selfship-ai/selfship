@@ -163,8 +163,8 @@ func removeBinaries(home string) error {
 }
 
 // removeSharedRootIfUnused removes ~/.selfship once no other Selfship product
-// has a folder there. The shared login goes with it; while another product is
-// installed it stays, so that product stays signed in.
+// has a folder there. A credentials.json left by an older build or another
+// Selfship product goes with it; while another product is installed it stays.
 func removeSharedRootIfUnused(root string) {
 	entries, err := os.ReadDir(root)
 	if err != nil {

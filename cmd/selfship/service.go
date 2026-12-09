@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/selfship-ai/selfship/internal/app"
-	"github.com/selfship-ai/selfship/internal/auth"
 	"github.com/selfship-ai/selfship/internal/config"
 	initpkg "github.com/selfship-ai/selfship/internal/init"
 	"github.com/selfship-ai/selfship/internal/version"
@@ -98,10 +97,6 @@ func runService() int {
 		return 2
 	}
 	home, _ := os.UserHomeDir()
-	if _, err := auth.CheckAccount(home); err != nil {
-		fmt.Fprintf(os.Stderr, "selfship: %v\n", err)
-		return 1
-	}
 	_, logPath := readServiceMode()
 	if logPath == "" {
 		logPath = serviceLogPath(runtime.GOOS, home)

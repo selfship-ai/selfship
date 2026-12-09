@@ -48,7 +48,7 @@ func MigrateFromAptsy() ([]string, error) {
 	} else if !os.IsNotExist(err) {
 		return nil, err
 	}
-	return notes, shareCredentials(home)
+	return notes, nil
 }
 
 // legacyObsolete are files in ~/.aptsy that the new install replaces.
@@ -425,26 +425,3 @@ var legacyCommandReplacer = strings.NewReplacer(
 	"."+legacyName+`\`, apphome.Root+`\`+apphome.Product+`\`,
 	legacyName+"-bridge", "selfship-bridge",
 )
-
-// shareCredentials moves a login kept in this product's folder, by an Aptsy
-// install or an early build, to ~/.selfship/credentials.json, which every
-// Selfship product reads. A login already there is kept.
-func shareCredentials(home string) error {
-	from := apphome.In(home, "credentials.json")
-	to := apphome.InRoot(home, "credentials.json")
-	if _, err := os.Stat(from); err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	if _, err := os.Lstat(to); err == nil {
-		return nil
-	} else if !os.IsNotExist(err) {
-		return err
-	}
-	if err := os.Rename(from, to); err != nil {
-		return fmt.Errorf("move %s to %s: %w", from, to, err)
-	}
-	return nil
-}

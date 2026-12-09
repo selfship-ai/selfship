@@ -28,8 +28,6 @@ builds:
       - -X github.com/selfship-ai/selfship/internal/version.Version={{.Version}}
       - -X github.com/selfship-ai/selfship/internal/version.Commit={{.Commit}}
       - -X github.com/selfship-ai/selfship/internal/version.Date={{.Date}}
-      # Official releases require an Selfship account. Builds from source do not.
-      - -X github.com/selfship-ai/selfship/internal/auth.loginRequired=true
 
   - id: selfship-bridge
     main: ./cmd/selfship-bridge

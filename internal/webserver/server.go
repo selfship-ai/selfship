@@ -110,7 +110,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /sessions/{id}", s.loopbackOnly(s.handleSession))
 	mux.HandleFunc("GET /settings", s.loopbackOnly(s.handleSettings))
 	mux.HandleFunc("POST /settings", s.loopbackOnly(s.handleSettingsSave))
-	mux.HandleFunc("POST /account/sign-out", s.loopbackOnly(s.handleAccountSignOut))
 	mux.HandleFunc("GET /settings/models", s.loopbackOnly(s.handleSettingsModels))
 	mux.HandleFunc("POST /settings/models", s.loopbackOnly(s.handleListEndpointModels))
 	mux.HandleFunc("POST /settings/models/refresh", s.loopbackOnly(s.handleRefreshAgentModels))

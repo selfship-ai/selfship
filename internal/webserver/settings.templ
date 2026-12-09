@@ -6,7 +6,6 @@ templ settingsPageView(page settingsPage) {
 			<div class="settings-layout">
 				<nav class="settings-nav" aria-label="Settings sections">
 					<p class="settings-nav-heading">Configure</p>
-					<a class="settings-nav-link" href="#settings-account">Account</a>
 					<a class="settings-nav-link" href="#settings-service">Service</a>
 					<a class="settings-nav-link" href="#settings-tools">Tools</a>
 					<a class="settings-nav-link" href="#settings-evaluation">Evaluation</a>
@@ -16,17 +15,6 @@ templ settingsPageView(page settingsPage) {
 						<h1>Settings</h1>
 						<p class="settings-page-lead">Local daemon · stored in ~/.selfship/sship-oss/config.yml</p>
 					</header>
-					<section class="settings-section" id="settings-account">
-						<h2 class="settings-section-title">Account</h2>
-						<div class="settings-card">
-							<p class="settings-card-desc">{ page.Account }</p>
-							if page.AccountFile {
-								<form method="post" action="/account/sign-out">
-									<button class="settings-control" type="submit">Sign out</button>
-								</form>
-							}
-						</div>
-					</section>
 					if page.Saved {
 						<div role="alert" class="settings-banner settings-banner--success">
 							<span>Saved. The evaluation model applies on its next call. Other settings apply the next time Selfship starts.</span>

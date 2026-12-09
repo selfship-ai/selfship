@@ -11,7 +11,6 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/selfship-ai/selfship/internal/auth"
 	"github.com/selfship-ai/selfship/internal/config"
 	"github.com/selfship-ai/selfship/internal/evaluation"
 	"github.com/selfship-ai/selfship/internal/mcp"
@@ -53,14 +52,6 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	g, ctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
 		skills.Loop(ctx, store, evaluation.NewClient(), logger.With("component", "skills"))
-		return nil
-	})
-	g.Go(func() error {
-		auth.Maintain(ctx, home, auth.Endpoints{
-			Issuer:   cfg.AccountIssuer,
-			API:      cfg.AccountAPI,
-			ClientID: cfg.CLIClientID,
-		}, logger)
 		return nil
 	})
 	for _, svc := range services {

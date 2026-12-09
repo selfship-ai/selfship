@@ -1,5 +1,7 @@
 package webserver
 
+import "github.com/selfship-ai/selfship/internal/version"
+
 const helpIssuesURL = "https://github.com/selfship-ai/selfship/issues"
 
 templ shell(title string, activeNav string) {
@@ -58,7 +60,7 @@ templ shell(title string, activeNav string) {
 								<span class="app-nav-label">Settings</span>
 							</a>
 						}
-						@sidebarAccount(sidebarMeta())
+						@sidebarVersion(version.Version)
 					</div>
 				</aside>
 				<label for="nav-toggle" class="app-sidebar-scrim" aria-label="Close menu"></label>
@@ -81,17 +83,10 @@ templ shell(title string, activeNav string) {
 	</html>
 }
 
-templ sidebarAccount(meta SidebarMeta) {
-	<div class="app-sidebar-account" aria-label="Account">
-		if meta.NotSignedIn {
-			<p class="app-sidebar-account-line app-sidebar-account-muted">Not signed in</p>
-		} else if meta.Email != "" {
-			<p class="app-sidebar-account-line app-sidebar-account-email" title={ meta.Email }>{ meta.Email }</p>
-		}
-		if meta.Version != "" {
-			<p class="app-sidebar-account-line app-sidebar-account-version">Selfship { meta.Version }</p>
-		}
-	</div>
+templ sidebarVersion(v string) {
+	if v != "" {
+		<p class="app-sidebar-version">Selfship { v }</p>
+	}
 }
 
 templ pager(page sessionsPage) {

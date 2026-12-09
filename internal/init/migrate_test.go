@@ -34,7 +34,6 @@ func TestMigrateHomeMovesLegacyDirectory(t *testing.T) {
 	legacy := filepath.Join(home, ".aptsy")
 	current := apphome.In(home)
 	writeFile(t, filepath.Join(legacy, "config.yml"), "# aptsy configuration\nwebserver:\n  data_dir: "+filepath.Join(legacy, "ingest_data")+"\n")
-	writeFile(t, filepath.Join(legacy, "credentials.json"), "{}")
 	writeFile(t, filepath.Join(legacy, "ingest_data", "aptsy.db"), "db")
 	writeFile(t, filepath.Join(legacy, "hooks", "aptsy-bridge"), "old")
 
@@ -55,37 +54,8 @@ func TestMigrateHomeMovesLegacyDirectory(t *testing.T) {
 	if !strings.HasPrefix(cfg, "# selfship configuration") {
 		t.Fatalf("config header not renamed:\n%s", cfg)
 	}
-	if readFile(t, filepath.Join(current, "credentials.json")) != "{}" {
-		t.Fatal("credentials not moved")
-	}
 	if _, err := os.Stat(filepath.Join(current, "hooks", "aptsy-bridge")); !os.IsNotExist(err) {
 		t.Fatalf("old bridge should be removed: %v", err)
-	}
-}
-
-func TestShareCredentialsMovesLoginToSelfshipRoot(t *testing.T) {
-	home := t.TempDir()
-	writeFile(t, apphome.In(home, "credentials.json"), "old")
-	if err := shareCredentials(home); err != nil {
-		t.Fatal(err)
-	}
-	if readFile(t, apphome.InRoot(home, "credentials.json")) != "old" {
-		t.Fatal("credentials not moved to ~/.selfship")
-	}
-	if _, err := os.Stat(apphome.In(home, "credentials.json")); !os.IsNotExist(err) {
-		t.Fatalf("product copy still exists: %v", err)
-	}
-}
-
-func TestShareCredentialsKeepsExistingSharedLogin(t *testing.T) {
-	home := t.TempDir()
-	writeFile(t, apphome.In(home, "credentials.json"), "old")
-	writeFile(t, apphome.InRoot(home, "credentials.json"), "shared")
-	if err := shareCredentials(home); err != nil {
-		t.Fatal(err)
-	}
-	if readFile(t, apphome.InRoot(home, "credentials.json")) != "shared" {
-		t.Fatal("shared login was replaced")
 	}
 }
 
@@ -98,7 +68,6 @@ func TestMigrateHomeMergesIntoExistingDirectory(t *testing.T) {
 	writeFile(t, filepath.Join(current, "install.log"), "new log")
 	writeFile(t, filepath.Join(legacy, "hooks", "aptsy-bridge"), "old")
 	writeFile(t, filepath.Join(legacy, "install.log"), "old log")
-	writeFile(t, filepath.Join(legacy, "credentials.json"), "{}")
 	writeFile(t, filepath.Join(legacy, "ingest_data", "aptsy.db"), "db")
 
 	notes, err := migrateHome(home, legacy, current)

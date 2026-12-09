@@ -21,11 +21,11 @@ Windows (PowerShell):
 irm https://raw.githubusercontent.com/selfship-ai/selfship/main/install.ps1 | iex
 ```
 
-The script picks the matching release and installs `selfship` and the hook helper. It then signs in to a free account at [aptsy.selfship.ai](https://aptsy.selfship.ai). A browser opens only when this machine has no usable sign-in; an update keeps the existing one. After that it starts the daemon and asks which tools to set up. MCP entries are written after the server is already listening. If sign-in does not finish, run `selfship login`, then `selfship init` and `selfship start`.
+The script picks the matching release and installs `selfship` and the hook helper. It then starts the daemon and asks which tools to set up. MCP entries are written after the server is already listening. No account or sign-in is needed: chats are captured and kept on this machine.
 
 - Pin a version with `SELFSHIP_VERSION=v0.1.0` in the same command.
 - Skip the questions on macOS and Linux with `--non-interactive`. On Windows, set `SELFSHIP_NONINTERACTIVE=1` before the PowerShell command. That installs into `/usr/local/bin` when you can write there, otherwise `~/.local/bin`. Windows always uses `%USERPROFILE%\.local\bin` and adds it to your user PATH. It then starts the daemon and configures every tool it finds.
-- Coming from Aptsy? Selfship is its new name. Run the same installer. It stops Aptsy, removes the `aptsy` command and boot service, and moves `~/.aptsy` and your hook and MCP entries over to Selfship. Your captured chats, settings, and sign-in carry over. `APTSY_*` environment variables still work as fallbacks for `SELFSHIP_*`.
+- Coming from Aptsy? Selfship is its new name. Run the same installer. It stops Aptsy, removes the `aptsy` command and boot service, and moves `~/.aptsy` and your hook and MCP entries over to Selfship. Your captured chats and settings carry over. `APTSY_*` environment variables still work as fallbacks for `SELFSHIP_*`.
 - Run it as yourself. It writes config in your home directory and asks for sudo only when copying `selfship` into `/usr/local/bin` or registering the boot service.
 
 ## Use
@@ -59,7 +59,7 @@ Selfship's own model calls use the agent runtime you choose during `selfship ini
 
 ## Upgrade
 
-Run the install command again. It replaces `selfship` and `selfship-bridge`, keeps an existing sign-in, and leaves an existing config in place unless you ask it to set the hooks up again. Restart a daemon that was already running so it picks up the new binary.
+Run the install command again. It replaces `selfship` and `selfship-bridge`, and leaves an existing config in place unless you ask it to set the hooks up again. Restart a daemon that was already running so it picks up the new binary.
 
 ## Uninstall
 
@@ -93,7 +93,7 @@ cd selfship
 make build
 ```
 
-That writes `dist/selfship` and `dist/selfship-bridge`. A build from source does not need an Selfship account: `selfship init` and `selfship start` work signed out, and chats stay on this machine. `selfship login` adds the hosted service. Release builds from the installer require the sign-in. `make test` runs the tests, and `make dev` runs a local build against `~/.selfship/sship-oss` and restarts it when Go files change. See [DEVELOPMENT.md](DEVELOPMENT.md) and [AGENTS.md](AGENTS.md) for how the code is laid out.
+That writes `dist/selfship` and `dist/selfship-bridge`. `make test` runs the tests, and `make dev` runs a local build against `~/.selfship/sship-oss` and restarts it when Go files change. See [DEVELOPMENT.md](DEVELOPMENT.md) and [AGENTS.md](AGENTS.md) for how the code is laid out.
 
 The packages under `pkg/` (transcript extractors, storage, cloud ingest bodies) are importable by other Go modules. Everything under `internal/` is the daemon itself.
 

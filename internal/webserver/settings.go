@@ -5,12 +5,10 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"os"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/selfship-ai/selfship/internal/auth"
 	"github.com/selfship-ai/selfship/internal/config"
 	"github.com/selfship-ai/selfship/internal/evaluation"
 	"gopkg.in/yaml.v3"
@@ -26,8 +24,6 @@ type settingsPage struct {
 	Saved         bool
 	Error         string
 	Status        string
-	Account       string
-	AccountFile   bool
 	FixedCommand  string
 	FixedArgs     string
 	Custom        bool
@@ -60,15 +56,6 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	page := s.settingsView()
 	page.Saved = r.URL.Query().Get("saved") == "1"
 	renderPage(w, r, http.StatusOK, settingsPageView(page))
-}
-
-func (s *Server) handleAccountSignOut(w http.ResponseWriter, r *http.Request) {
-	home, _ := os.UserHomeDir()
-	if err := auth.Revoke(r.Context(), home, auth.FromEnv()); err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
 func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
@@ -403,23 +390,10 @@ func (s *Server) settingsView() settingsPage {
 	doc, docErr := config.LoadDocument(evaluation.ConfigPath())
 	current, evalErr := evaluation.Load()
 	page := s.composeSettings(doc, current)
-	page.Account, page.AccountFile = accountSummary()
 	if docErr != nil || evalErr != nil {
 		page.Error = "The config file could not be read."
 	}
 	return page
-}
-
-func accountSummary() (string, bool) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "Account status is unavailable.", false
-	}
-	creds, err := auth.Load(home)
-	if err != nil {
-		return "Not signed in. Run selfship login.", false
-	}
-	return auth.Summary(creds), true
 }
 
 func (s *Server) composeSettings(doc config.Document, current evaluation.Settings) settingsPage {
