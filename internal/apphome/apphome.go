@@ -30,3 +30,9 @@ func RootDir() string {
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, Root)
 }
+
+// InRoot returns <home>/.selfship joined with elem: files every Selfship
+// product shares, such as the login.
+func InRoot(home string, elem ...string) string {
+	return filepath.Join(append([]string{home, Root}, elem...)...)
+}

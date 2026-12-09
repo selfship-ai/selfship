@@ -63,6 +63,32 @@ func TestMigrateHomeMovesLegacyDirectory(t *testing.T) {
 	}
 }
 
+func TestShareCredentialsMovesLoginToSelfshipRoot(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, apphome.In(home, "credentials.json"), "old")
+	if err := shareCredentials(home); err != nil {
+		t.Fatal(err)
+	}
+	if readFile(t, apphome.InRoot(home, "credentials.json")) != "old" {
+		t.Fatal("credentials not moved to ~/.selfship")
+	}
+	if _, err := os.Stat(apphome.In(home, "credentials.json")); !os.IsNotExist(err) {
+		t.Fatalf("product copy still exists: %v", err)
+	}
+}
+
+func TestShareCredentialsKeepsExistingSharedLogin(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, apphome.In(home, "credentials.json"), "old")
+	writeFile(t, apphome.InRoot(home, "credentials.json"), "shared")
+	if err := shareCredentials(home); err != nil {
+		t.Fatal(err)
+	}
+	if readFile(t, apphome.InRoot(home, "credentials.json")) != "shared" {
+		t.Fatal("shared login was replaced")
+	}
+}
+
 func TestMigrateHomeMergesIntoExistingDirectory(t *testing.T) {
 	home := t.TempDir()
 	legacy := filepath.Join(home, ".aptsy")

@@ -67,8 +67,7 @@ func runUninstall() int {
 			return 1
 		}
 	}
-	// ~/.selfship is shared with other Selfship products; remove it only when empty.
-	_ = os.Remove(apphome.RootDir())
+	removeSharedRootIfUnused(apphome.RootDir())
 	fmt.Println("Selfship has been uninstalled.")
 	return 0
 }
@@ -161,4 +160,22 @@ func removeBinaries(home string) error {
 		}
 	}
 	return nil
+}
+
+// removeSharedRootIfUnused removes ~/.selfship once no other Selfship product
+// has a folder there. The shared login goes with it; while another product is
+// installed it stays, so that product stays signed in.
+func removeSharedRootIfUnused(root string) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		switch entry.Name() {
+		case "credentials.json", "credentials.json.tmp":
+		default:
+			return
+		}
+	}
+	_ = os.RemoveAll(root)
 }

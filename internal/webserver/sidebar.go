@@ -14,7 +14,7 @@ type SidebarMeta struct {
 	Version     string
 }
 
-// sidebarMeta reads ~/.selfship/sship-oss/credentials.json. Tokens are not exposed.
+// sidebarMeta reads ~/.selfship/credentials.json. Tokens are not exposed.
 func sidebarMeta() SidebarMeta {
 	meta := SidebarMeta{Version: version.Version}
 	home, err := os.UserHomeDir()
