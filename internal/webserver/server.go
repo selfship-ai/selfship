@@ -16,6 +16,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/selfship-ai/selfship/internal/apphome"
+
 	"github.com/selfship-ai/selfship/pkg/extract"
 	"github.com/selfship-ai/selfship/pkg/hermes"
 	"github.com/selfship-ai/selfship/pkg/storage"
@@ -437,7 +439,7 @@ func (s *Server) replaySpool() {
 	if err != nil {
 		return
 	}
-	root := filepath.Join(home, ".selfship", "spool")
+	root := apphome.In(home, "spool")
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return
@@ -561,7 +563,7 @@ func (s *Server) watchHermes(ctx context.Context) {
 	}
 	hermes.Watch(ctx, hermes.Config{
 		Root:         hermes.DefaultRoot(),
-		BridgePath:   filepath.Join(home, ".selfship", "hooks", "selfship-bridge"),
+		BridgePath:   apphome.In(home, "hooks", "selfship-bridge"),
 		RegistryPath: filepath.Join(s.store.DataDir(), "hermes_profiles.json"),
 		Logger:       s.logger,
 		Ingest: func(src hermes.SourceSession, h hermes.Home) error {

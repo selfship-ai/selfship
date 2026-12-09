@@ -6,7 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
+
+	"github.com/selfship-ai/selfship/internal/apphome"
 
 	"golang.org/x/sync/errgroup"
 
@@ -47,7 +48,7 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 
 	// Ensure spool dir exists
 	home, _ := os.UserHomeDir()
-	_ = os.MkdirAll(filepath.Join(home, ".selfship", "spool"), 0o755)
+	_ = os.MkdirAll(apphome.In(home, "spool"), 0o755)
 
 	g, ctx := errgroup.WithContext(ctx)
 	g.Go(func() error {

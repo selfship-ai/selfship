@@ -7,7 +7,7 @@ Single-binary daemon that ingests AI coding agent chats (Claude Code, Cursor, Co
 
 Hooks notify the daemon. Extractors then read each tool's local transcript and store one row per block (`user_text`, `assistant_text`, `thinking`, `tool_call`, `tool_result`, `system`) in SQLite. The same document is in the `payload` column as SQLite JSONB. The spoken rows are `user_text` and `assistant_text`; tool output is kept for inspection and is not treated as something the human said.
 
-The playbook learning pipeline (episodes, signals, reflections, bullets, retrieval, promotion) was removed in migration 7. The evaluation runtime that lets Selfship call Cursor, Claude Code, Codex, Hermes, Goose, OpenCode, or an OpenAI-compatible endpoint is still configured at `selfship init` or in the settings page. Cursor needs an API key and Claude Code needs a `claude setup-token` token; both are stored under `~/.selfship`, not in `config.yml`. The daemon runs them with that key, including when nobody is logged into the desktop.
+The playbook learning pipeline (episodes, signals, reflections, bullets, retrieval, promotion) was removed in migration 7. The evaluation runtime that lets Selfship call Cursor, Claude Code, Codex, Hermes, Goose, OpenCode, or an OpenAI-compatible endpoint is still configured at `selfship init` or in the settings page. Cursor needs an API key and Claude Code needs a `claude setup-token` token; both are stored under `~/.selfship/sship-oss`, not in `config.yml`. The daemon runs them with that key, including when nobody is logged into the desktop.
 
 Runs local services in one process. Release builds (the installer and GitHub releases) require a free account at [aptsy.selfship.ai](https://aptsy.selfship.ai) before `selfship init` or `selfship start`. Sign in with `selfship login`. Capture continues after that even if the token later expires. Builds from source (`make build`, `go build`) do not require an account: `init` and `start` print a notice and continue. GoReleaser turns the requirement on with `-X github.com/selfship-ai/selfship/internal/auth.loginRequired=true`. The hosted MCP for cloud agents is `https://aptsy.selfship.ai/mcp`.
 
@@ -55,7 +55,7 @@ The installers, `install.sh` and `install.ps1`, live at the root of this reposit
 
 macOS, Linux, and Windows (`amd64` or `arm64`) are supported. Pin a release with `SELFSHIP_VERSION=v0.1.0`. Add `--non-interactive` on macOS and Linux to skip the questions. On Windows, set `SELFSHIP_NONINTERACTIVE=1` in the same PowerShell command. Do not run the installer with sudo; it writes config into your home directory and only asks for sudo when copying `selfship` into `/usr/local/bin` or registering the boot service. Windows installs `selfship.exe` to `%USERPROFILE%\.local\bin` and adds that directory to the user PATH.
 
-`selfship init` writes hook config, then MCP entries once the server is listening. The bridge binary must already be at `~/.selfship/hooks/selfship-bridge`. `selfship start` runs in the background, registers a boot service (systemd on Linux, launchd on macOS), and returns. On Windows it starts a background process for this sign-in. Run `selfship start` again after the next sign-in. If init ran while the server was down, start writes the MCP entries after the server is healthy. Logs go to `~/Library/Logs/selfship.log` on macOS, `/var/log/selfship/selfship.log` on Linux, and `%LOCALAPPDATA%\selfship\selfship.log` on Windows. Stop it with `selfship stop`. `make dev` runs a local build in the terminal against that same `~/.selfship` database and restarts it when Go files change. `selfship start` brings the boot service back.
+`selfship init` writes hook config, then MCP entries once the server is listening. The bridge binary must already be at `~/.selfship/sship-oss/hooks/selfship-bridge`. `selfship start` runs in the background, registers a boot service (systemd on Linux, launchd on macOS), and returns. On Windows it starts a background process for this sign-in. Run `selfship start` again after the next sign-in. If init ran while the server was down, start writes the MCP entries after the server is healthy. Logs go to `~/Library/Logs/selfship.log` on macOS, `/var/log/selfship/selfship.log` on Linux, and `%LOCALAPPDATA%\selfship\selfship.log` on Windows. Stop it with `selfship stop`. `make dev` runs a local build in the terminal against that same `~/.selfship/sship-oss` database and restarts it when Go files change. `selfship start` brings the boot service back.
 
 Remove Selfship with either command:
 
@@ -73,7 +73,7 @@ $env:SELFSHIP_UNINSTALL = '1'; irm https://raw.githubusercontent.com/selfship-ai
 
 Or, when `selfship` is already on your PATH: `selfship uninstall`.
 
-`selfship uninstall` asks first. The install-script command passes `--yes`. It stops and disables the boot service, takes Selfship's hook and MCP entries out of the tool configs, and deletes `~/.selfship`, the log, and the `selfship` binary.
+`selfship uninstall` asks first. The install-script command passes `--yes`. It stops and disables the boot service, takes Selfship's hook and MCP entries out of the tool configs, and deletes `~/.selfship/sship-oss`, the log, and the `selfship` binary.
 
 To upgrade, run the install command again. Existing databases migrate on open. Sessions captured before block storage stay flattened until you re-read them:
 
@@ -111,7 +111,7 @@ Environment variables (override defaults, flags take precedence):
 |---------------------|----------------------------------|-------------|
 | `WEBSERVER_ADDR`    | `127.0.0.1:45117`                 | Webserver listen address |
 | `MCP_ADDR`          | `127.0.0.1:45118`                 | MCP listen address |
-| `SELFSHIP_DATA_DIR` | `~/.selfship/ingest_data`  | SQLite data directory |
+| `SELFSHIP_DATA_DIR` | `~/.selfship/sship-oss/ingest_data`  | SQLite data directory |
 | `LOG_JSON`          | `false`                          | Structured JSON logs |
 
 ## WebServer
@@ -161,10 +161,10 @@ Set `SELFSHIP_TOKEN` to require that secret on the webserver and MCP. Leave it u
 git clone <repo-url>
 cd selfship
 make build       # builds dist/selfship + dist/selfship-bridge
-make dev         # rebuild and restart on change, using ~/.selfship
+make dev         # rebuild and restart on change, using ~/.selfship/sship-oss
 ```
 
-`make dev` stops the boot service first, because both would want the same ports and the same database. It listens on `http://127.0.0.1:45117`, reads `~/.selfship/config.yml`, and rewrites `dist/selfship` plus `~/.selfship/hooks/selfship-bridge` after each successful build. Leave it running while you edit. Ctrl-C stops it. The boot service stays off until `selfship start`.
+`make dev` stops the boot service first, because both would want the same ports and the same database. It listens on `http://127.0.0.1:45117`, reads `~/.selfship/sship-oss/config.yml`, and rewrites `dist/selfship` plus `~/.selfship/sship-oss/hooks/selfship-bridge` after each successful build. Leave it running while you edit. Ctrl-C stops it. The boot service stays off until `selfship start`.
 
 ### First-time setup
 
@@ -174,8 +174,8 @@ make dev         # rebuild and restart on change, using ~/.selfship
 ./dist/selfship init
 
 # 2. Install the bridge binary (needed for Cursor, Codex, Hermes, Goose, OpenHands hooks)
-cp dist/selfship-bridge ~/.selfship/hooks/selfship-bridge
-chmod +x ~/.selfship/hooks/selfship-bridge
+cp dist/selfship-bridge ~/.selfship/sship-oss/hooks/selfship-bridge
+chmod +x ~/.selfship/sship-oss/hooks/selfship-bridge
 
 # 3. Start the daemon
 make run
@@ -185,7 +185,7 @@ make run
 ./dist/selfship status
 ```
 
-Config is written to `~/.selfship/config.yml`. SQLite data at `~/.selfship/ingest_data/selfship.db`.
+Config is written to `~/.selfship/sship-oss/config.yml`. SQLite data at `~/.selfship/sship-oss/ingest_data/selfship.db`.
 
 ### Running on custom ports (dev)
 
@@ -206,7 +206,7 @@ make clean       # rm -rf dist
 
 ### Uninstall
 
-`selfship uninstall` removes the boot service, Selfship hook and MCP entries, `~/.selfship`, the log file, and the `selfship` binary. It asks for confirmation unless `--yes` is passed. The public installer runs that command.
+`selfship uninstall` removes the boot service, Selfship hook and MCP entries, `~/.selfship/sship-oss`, the log file, and the `selfship` binary. It asks for confirmation unless `--yes` is passed. The public installer runs that command.
 
 macOS and Linux:
 
@@ -294,6 +294,8 @@ pkg/                   # importable by other modules, including the hosted servi
 
 ## Rename from Aptsy
 
-Selfship was called Aptsy. The first `selfship` command on a machine with `~/.aptsy` (except `version`, `help`, and `uninstall`) moves it into `~/.selfship`, keeping anything `~/.selfship` already has. It then points hook commands at `selfship-bridge`, renames the `aptsy` MCP entry to `selfship`, and renames the `# aptsy …` blocks in Codex, Hermes, and Goose config, the Goose plugin folder, and the installer's PATH comment. Other settings in those files are left alone. `aptsy.db` is renamed to `selfship.db` when the database is opened. `selfship start` removes the Aptsy boot service (`aptsy.service`, `ai.aptsy.daemon`) and stops a daemon recorded in `aptsy.pid`. `selfship uninstall` removes both names. `SELFSHIP_*` variables fall back to their `APTSY_*` spelling.
+This app keeps its files in `~/.selfship/sship-oss`. Other Selfship products get their own folders under `~/.selfship`, so uninstall removes `~/.selfship` only when it is empty.
+
+Selfship was called Aptsy. The first `selfship` command on a machine with `~/.aptsy` (except `version`, `help`, and `uninstall`) moves it into `~/.selfship/sship-oss`, keeping anything `~/.selfship/sship-oss` already has. It then points hook commands at `selfship-bridge`, renames the `aptsy` MCP entry to `selfship`, and renames the `# aptsy …` blocks in Codex, Hermes, and Goose config, the Goose plugin folder, and the installer's PATH comment. Other settings in those files are left alone. `aptsy.db` is renamed to `selfship.db` when the database is opened. `selfship start` removes the Aptsy boot service (`aptsy.service`, `ai.aptsy.daemon`) and stops a daemon recorded in `aptsy.pid`. `selfship uninstall` removes both names. `SELFSHIP_*` variables fall back to their `APTSY_*` spelling.
 
 The hosted service keeps its Aptsy names for now: `aptsy.selfship.ai`, the `X-Aptsy-*` headers, and `APTSY_INGEST_KEY`/`APTSY_INGEST_URL` set by its cloud hook script.

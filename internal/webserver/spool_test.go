@@ -8,13 +8,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/selfship-ai/selfship/internal/apphome"
+
 	"github.com/selfship-ai/selfship/pkg/storage"
 )
 
 func TestReplaySpoolQueuesHookPayloads(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	dir := filepath.Join(home, ".selfship", "spool", "claude_code")
+	dir := apphome.In(home, "spool", "claude_code")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

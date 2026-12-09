@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/selfship-ai/selfship/internal/apphome"
 )
 
 // ComposerWatermark tracks incremental sync state for one composer.
@@ -26,13 +28,13 @@ type WatermarkStore struct {
 	Transcripts map[string]*TranscriptFileState `json:"transcripts"`
 }
 
-// DefaultWatermarkPath returns ~/.selfship/cursor-watermark.json
+// DefaultWatermarkPath returns ~/.selfship/sship-oss/cursor-watermark.json
 func DefaultWatermarkPath() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".selfship", "cursor-watermark.json"), nil
+	return apphome.In(home, "cursor-watermark.json"), nil
 }
 
 // LoadWatermark reads the watermark file or returns an empty store.

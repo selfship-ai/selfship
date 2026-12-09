@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/selfship-ai/selfship/internal/apphome"
 )
 
 // goos is replaced in tests.
@@ -19,7 +21,7 @@ func NeedsAgentKey(id string) bool {
 }
 
 // AgentKeyFile is the credential file for a runtime that needs one.
-// The file is mode 0600 under ~/.selfship and is never written into config.yml.
+// The file is mode 0600 under ~/.selfship/sship-oss and is never written into config.yml.
 func AgentKeyFile(id string) string {
 	var name string
 	switch id {
@@ -31,7 +33,7 @@ func AgentKeyFile(id string) string {
 		return ""
 	}
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".selfship", name)
+	return apphome.In(home, name)
 }
 
 // BlockedReason is the skills-page sentence when the chosen runtime has no

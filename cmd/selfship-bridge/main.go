@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/selfship-ai/selfship/internal/apphome"
+
 	"github.com/selfship-ai/selfship/internal/envname"
 
 	"github.com/selfship-ai/selfship/pkg/cloudingest"
@@ -141,7 +143,7 @@ func spool(tool string, payload []byte) {
 	if err != nil {
 		return
 	}
-	dir := filepath.Join(home, ".selfship", "spool", tool)
+	dir := apphome.In(home, "spool", tool)
 	_ = os.MkdirAll(dir, 0o755)
 	sum := sha256.Sum256(payload)
 	name := fmt.Sprintf("%d-%s.json", time.Now().UnixNano(), hex.EncodeToString(sum[:8]))

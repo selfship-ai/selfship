@@ -14,7 +14,7 @@ templ settingsPageView(page settingsPage) {
 				<div class="settings-main">
 					<header class="settings-page-header">
 						<h1>Settings</h1>
-						<p class="settings-page-lead">Local daemon · stored in ~/.selfship/config.yml</p>
+						<p class="settings-page-lead">Local daemon · stored in ~/.selfship/sship-oss/config.yml</p>
 					</header>
 					<section class="settings-section" id="settings-account">
 						<h2 class="settings-section-title">Account</h2>
@@ -196,7 +196,7 @@ templ settingsPageView(page settingsPage) {
 										<span class="settings-field-label">API key</span>
 										<input class="settings-control" type="password" name="api_key" autocomplete="off" placeholder={ keyPlaceholder(page) }/>
 									</label>
-									<p class="settings-hint">The key is stored in ~/.selfship/evaluation_api_key, not in config.yml.</p>
+									<p class="settings-hint">The key is stored in ~/.selfship/sship-oss/evaluation_api_key, not in config.yml.</p>
 									<div class="settings-inline-actions">
 										<button
 											type="button"

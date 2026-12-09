@@ -55,7 +55,7 @@ Selfship listens on `127.0.0.1:45117` for hooks and `127.0.0.1:45118/mcp` for MC
 
 Set `SELFSHIP_TOKEN` if you want that secret required on both local ports. Leave it unset when only you can reach this machine.
 
-Selfship's own model calls use the agent runtime you choose during `selfship init`, or later in the local UI at `http://127.0.0.1:45117/settings`. That choice is stored under `evaluation:` in `~/.selfship/config.yml`. Ready runtimes are prompted through the Agent Client Protocol when their command speaks it, and the model you pick is applied after the session opens. Claude Code and Codex use their own commands when an ACP adapter is not installed. Otherwise you set an OpenAI-compatible base URL and model; the API key goes in `~/.selfship/evaluation_api_key`, not in the yaml. Selfship does not read `OPENAI_API_KEY`. Chats are recorded whether or not a runtime is chosen.
+Selfship's own model calls use the agent runtime you choose during `selfship init`, or later in the local UI at `http://127.0.0.1:45117/settings`. That choice is stored under `evaluation:` in `~/.selfship/sship-oss/config.yml`. Ready runtimes are prompted through the Agent Client Protocol when their command speaks it, and the model you pick is applied after the session opens. Claude Code and Codex use their own commands when an ACP adapter is not installed. Otherwise you set an OpenAI-compatible base URL and model; the API key goes in `~/.selfship/sship-oss/evaluation_api_key`, not in the yaml. Selfship does not read `OPENAI_API_KEY`. Chats are recorded whether or not a runtime is chosen.
 
 ## Upgrade
 
@@ -81,7 +81,7 @@ If `selfship` is already on your PATH:
 selfship uninstall
 ```
 
-That stops the boot service, removes the hook and MCP entries Selfship added, and deletes `~/.selfship`, the log file, and the `selfship` command. `selfship uninstall` asks before it deletes anything. The install-script command does not ask again.
+That stops the boot service, removes the hook and MCP entries Selfship added, and deletes `~/.selfship/sship-oss`, the log file, and the `selfship` command. `selfship uninstall` asks before it deletes anything. The install-script command does not ask again.
 
 ## Build from source
 
@@ -93,7 +93,7 @@ cd selfship
 make build
 ```
 
-That writes `dist/selfship` and `dist/selfship-bridge`. A build from source does not need an Selfship account: `selfship init` and `selfship start` work signed out, and chats stay on this machine. `selfship login` adds the hosted service. Release builds from the installer require the sign-in. `make test` runs the tests, and `make dev` runs a local build against `~/.selfship` and restarts it when Go files change. See [DEVELOPMENT.md](DEVELOPMENT.md) and [AGENTS.md](AGENTS.md) for how the code is laid out.
+That writes `dist/selfship` and `dist/selfship-bridge`. A build from source does not need an Selfship account: `selfship init` and `selfship start` work signed out, and chats stay on this machine. `selfship login` adds the hosted service. Release builds from the installer require the sign-in. `make test` runs the tests, and `make dev` runs a local build against `~/.selfship/sship-oss` and restarts it when Go files change. See [DEVELOPMENT.md](DEVELOPMENT.md) and [AGENTS.md](AGENTS.md) for how the code is laid out.
 
 The packages under `pkg/` (transcript extractors, storage, cloud ingest bodies) are importable by other Go modules. Everything under `internal/` is the daemon itself.
 
