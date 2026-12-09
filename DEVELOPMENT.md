@@ -37,7 +37,7 @@ Both services run in **one OS process** as goroutines — not subprocesses:
 
 ## Install without the source tree
 
-Releases are built by GitHub Actions when a `v*` tag matching `VERSION` is pushed. The installer checks the OS and CPU, downloads the matching archive, installs `aptsy` and `aptsy-bridge`, starts the daemon, then configures tools. MCP entries are written after both listeners are healthy.
+Releases are built by GitHub Actions when a new `VERSION` reaches `main`. The installer checks the OS and CPU, downloads the matching archive, installs `aptsy` and `aptsy-bridge`, starts the daemon, then configures tools. MCP entries are written after both listeners are healthy.
 
 macOS and Linux:
 
@@ -228,22 +228,22 @@ Version is managed via the `VERSION` file in the repo root .
 
 - **Dev builds** (no git tag): `0.1.0-g<commit>[-dirty]`
 - **Tag builds**: `git tag v0.1.0` → clean version `0.1.0`
-- **CI release**: push a tag matching the VERSION file → GitHub Actions verifies tag==VERSION → GoReleaser builds and publishes the binaries to `selfship-ai/aptsy` releases
+- **CI release**: every push to `main` runs the tests and builds every OS/arch target. If `selfship-ai/aptsy` has no release for `v<VERSION>` yet, GoReleaser publishes one there and the commit is tagged `v<VERSION>` here. Otherwise the run stops after the build.
 
-Release workflow:
+Release workflow: bump `VERSION` in a pull request and merge it.
 
 ```bash
-echo "0.3.9" > VERSION
-git add VERSION && git commit -m "release: v0.3.9"
-git tag v0.3.9
-git push origin main && git push origin v0.3.9
+echo "0.4.0" > VERSION
+git add VERSION && git commit -m "release: v0.4.0"
 ```
+
+Pull requests run the same tests and the same cross-platform build, without publishing. Each build's archives are kept as a workflow artifact for 14 days. To retry a failed release, run the Release workflow on `main` from the Actions tab.
 
 ## Distribution
 
 ### GitHub Releases
 
-1. Bump `VERSION`, commit, and push a matching `v*` tag (see above).
+1. Bump `VERSION` and merge it to `main` (see above). Do not push `v*` tags by hand.
 2. The Release workflow runs GoReleaser and publishes `aptsy` plus `aptsy-bridge` for linux/darwin/windows (amd64 + arm64) to [selfship-ai/aptsy releases](https://github.com/selfship-ai/aptsy/releases). The secret `APTS_RELEASE_TOKEN` must be a fine-grained token with Contents read and write on that repository only.
 
 Local snapshot build (needs [GoReleaser](https://goreleaser.com/install/) installed):
