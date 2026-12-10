@@ -126,6 +126,7 @@ Also: `SELFSHIP_TOKEN`.
 - `internal/webserver` — hook contracts, spool replay, session UI, settings page
 - `pkg/extract` — canonical blocks for Claude Code, Cursor, Codex, Hermes, Goose, OpenHands
 - `internal/update` — version order, checksum and version checks, swap and rollback, check interval and mode
+- `pkg/skills` — per-agent tool call normalization, command splitting, steps, outcome labels, command sequences, clipping, verification verdicts, and discovery passes
 
 Run all: `make test`.
 
