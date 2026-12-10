@@ -1,6 +1,7 @@
 package storage_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/selfship-ai/selfship/pkg/storage"
@@ -119,5 +120,59 @@ func TestSpokenForSkillsChangedOnlyReadsNewRange(t *testing.T) {
 	}
 	if got := pageSessions(full); len(got) != 5 {
 		t.Fatalf("full pass sessions = %v", got)
+	}
+}
+
+func TestActivityForSkillsAddsToolRows(t *testing.T) {
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	big := strings.Repeat("z", 10000)
+	seedSkillChat(t, store, "work", []storage.Message{
+		{SourceMessageID: "u", Seq: 1, Role: "user", Kind: "user_text", Text: "run the tests"},
+		{SourceMessageID: "t", Seq: 2, Role: "assistant", Kind: "thinking", Text: "hidden"},
+		{SourceMessageID: "c", Seq: 3, Role: "assistant", Kind: "tool_call", ToolName: "run_terminal_command_v2", ToolCallID: "x",
+			Payload: `{"kind":"tool_call","role":"assistant","tool_name":"run_terminal_command_v2","tool_call_id":"x","input":{"command":"go test ./...","pad":"` + big + `"}}`},
+		{SourceMessageID: "r", Seq: 4, Role: "tool", Kind: "tool_result", ToolCallID: "x", Text: big,
+			Payload: `{"kind":"tool_result","role":"tool","tool_call_id":"x","output":{"output":"FAIL","exitCode":1}}`},
+		{SourceMessageID: "a", Seq: 5, Role: "assistant", Kind: "assistant_text", Text: "one test fails"},
+	})
+	// Only tool rows: not chosen, like SpokenForSkills.
+	seedSkillChat(t, store, "tools-only", []storage.Message{
+		{SourceMessageID: "c", Seq: 1, Role: "assistant", Kind: "tool_call", ToolName: "Bash",
+			Payload: `{"kind":"tool_call","role":"assistant","tool_name":"Bash","input":{"command":"ls"}}`},
+	})
+
+	page, err := store.ActivityForSkills(storage.SkillQuery{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := pageSessions(page); len(got) != 1 || got[0] != "work" {
+		t.Fatalf("sessions = %v", got)
+	}
+	var kinds []string
+	for _, row := range page.Rows {
+		kinds = append(kinds, row.Kind)
+	}
+	if strings.Join(kinds, ",") != "user_text,tool_call,tool_result,assistant_text" {
+		t.Fatalf("kinds = %v", kinds)
+	}
+	call, result := page.Rows[1], page.Rows[2]
+	if call.ToolName != "run_terminal_command_v2" || call.ToolCallID != "x" || !strings.HasPrefix(call.Input, `{"command":"go test ./...",`) || len(call.Input) != 4096 {
+		t.Fatalf("call = %+v (input %d bytes)", call, len(call.Input))
+	}
+	if result.ExitCode != "1" || result.ToolCallID != "x" || len(result.Text) != 400 {
+		t.Fatalf("result exit=%q id=%q text=%d", result.ExitCode, result.ToolCallID, len(result.Text))
+	}
+
+	spoken, err := store.SpokenForSkills(storage.SkillQuery{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(spoken.Rows) != 2 {
+		t.Fatalf("SpokenForSkills rows = %d", len(spoken.Rows))
 	}
 }

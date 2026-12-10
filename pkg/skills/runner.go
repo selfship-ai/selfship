@@ -146,7 +146,7 @@ func pass(ctx context.Context, store *storage.Store, model inference.Client, now
 			run.Mode = "incremental"
 		}
 	}
-	page, err := store.SpokenForSkills(storage.SkillQuery{
+	page, err := store.ActivityForSkills(storage.SkillQuery{
 		SnapshotID:   run.SnapshotID,
 		AfterTool:    run.ResumeTool,
 		AfterSession: run.ResumeSession,
@@ -315,6 +315,8 @@ func groupStored(rows []storage.SpokenRow) []Dialogue {
 		in[i] = TurnRow{
 			ID: row.ID, Tool: row.Tool, SessionID: row.SessionID,
 			Kind: row.Kind, Text: row.Text, Seq: row.Seq,
+			ToolName: row.ToolName, ToolCallID: row.ToolCallID, IsError: row.IsError,
+			Input: row.Input, ExitCode: row.ExitCode,
 		}
 	}
 	return Group(in)

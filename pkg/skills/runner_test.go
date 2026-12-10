@@ -342,3 +342,32 @@ func TestPassRecordsWhenItStartsAndEnds(t *testing.T) {
 		t.Fatalf("after the call: %+v", run)
 	}
 }
+
+func TestPassSendsAgentActions(t *testing.T) {
+	store := openStore(t)
+	for _, id := range []string{"one", "two", "three"} {
+		seedChat(t, store, "claude_code", id, []storage.Message{
+			{SourceMessageID: "u", Seq: 1, Role: "user", Kind: "user_text", Text: "ship the migration", Source: "t"},
+			{SourceMessageID: "c1", Seq: 2, Role: "assistant", Kind: "tool_call", ToolName: "Bash", ToolCallID: "c1", Source: "t",
+				Payload: `{"kind":"tool_call","role":"assistant","tool_name":"Bash","tool_call_id":"c1","input":{"command":"cd db && supabase db diff -f x"}}`},
+			{SourceMessageID: "c2", Seq: 3, Role: "assistant", Kind: "tool_call", ToolName: "Bash", ToolCallID: "c2", Source: "t",
+				Payload: `{"kind":"tool_call","role":"assistant","tool_name":"Bash","tool_call_id":"c2","input":{"command":"supabase db push"}}`},
+			{SourceMessageID: "r2", Seq: 4, Role: "tool", Kind: "tool_result", ToolCallID: "c2", IsError: true, Text: "Exit code 1", Source: "t"},
+			{SourceMessageID: "a", Seq: 5, Role: "assistant", Kind: "assistant_text", Text: "push failed", Source: "t"},
+		})
+	}
+	if err := store.RequestSkillDiscovery(); err != nil {
+		t.Fatal(err)
+	}
+	var user string
+	model := &inference.Stub{ChatFn: func(_ context.Context, req inference.ChatRequest) (inference.ChatResponse, error) {
+		user = req.User
+		return inference.ChatResponse{Content: `{"skills":[]}`}, nil
+	}}
+	if err := Pass(context.Background(), store, model, time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(user, "  Ran: supabase db diff -f x ▸ supabase db push (1 failed)\n") {
+		t.Fatalf("actions missing from prompt:\n%s", user)
+	}
+}

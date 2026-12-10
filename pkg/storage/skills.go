@@ -41,7 +41,8 @@ type SkillRun struct {
 	FinishedAt time.Time
 }
 
-// SpokenRow is one message the skill pass may read.
+// SpokenRow is one message the skill pass may read. The tool fields are set
+// only by ActivityForSkills, on tool_call and tool_result rows.
 type SpokenRow struct {
 	ID        int64
 	Tool      string
@@ -49,7 +50,25 @@ type SpokenRow struct {
 	Kind      string
 	Text      string
 	Seq       int
+
+	ToolName   string
+	ToolCallID string
+	IsError    bool
+	// Input is a tool call's payload input as JSON, cut to activityInputBytes.
+	Input string
+	// ExitCode is a tool result's exit code field (exitCode, exit_code, or
+	// metadata.exit_code in its output), or empty.
+	ExitCode string
 }
+
+const (
+	// activityInputBytes caps a tool call's input. Commands and paths come
+	// first in every agent's input; file contents after them are not needed.
+	activityInputBytes = 4096
+	// activityResultBytes caps a tool result's text. Only the head is read,
+	// for an "Exit code N" line.
+	activityResultBytes = 400
+)
 
 // SkillQuery selects spoken turns for one pass.
 type SkillQuery struct {
@@ -329,6 +348,43 @@ func (s *Store) SpokenForSkills(q SkillQuery) (SkillPage, error) {
 		return SkillPage{}, err
 	}
 	page.Rows = rows
+	return s.finishSkillPage(q, page)
+}
+
+// ActivityForSkills loads the same page as SpokenForSkills, with the same
+// snapshot, cursor, and resume rules, and adds each session's tool_call and
+// tool_result rows in seq order. Sessions are still chosen by their spoken
+// messages; a session with only tool rows in range is not included.
+func (s *Store) ActivityForSkills(q SkillQuery) (SkillPage, error) {
+	if q.Limit <= 0 {
+		q.Limit = 200
+	}
+	if q.SnapshotID <= 0 {
+		snap, err := s.MessageSnapshot()
+		if err != nil {
+			return SkillPage{}, err
+		}
+		q.SnapshotID = snap
+	}
+	page := SkillPage{Snapshot: q.SnapshotID}
+	sessions, err := s.skillSessions(q)
+	if err != nil {
+		return SkillPage{}, err
+	}
+	page.Sessions = len(sessions)
+	if len(sessions) == 0 {
+		return page, nil
+	}
+	rows, err := s.skillActivity(q.SnapshotID, sessions)
+	if err != nil {
+		return SkillPage{}, err
+	}
+	page.Rows = rows
+	return s.finishSkillPage(q, page)
+}
+
+func (s *Store) finishSkillPage(q SkillQuery, page SkillPage) (SkillPage, error) {
+	var err error
 	if q.ChangedOnly {
 		page.Digest, err = s.skillDigest(q)
 		if err != nil {
@@ -400,6 +456,50 @@ func (s *Store) skillTurns(snapshot int64, sessions []SpokenRow) ([]SpokenRow, e
 		if err := rows.Scan(&row.ID, &row.Tool, &row.SessionID, &row.Kind, &row.Text, &row.Seq); err != nil {
 			return nil, fmt.Errorf("storage: scan skill turn: %w", err)
 		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) skillActivity(snapshot int64, sessions []SpokenRow) ([]SpokenRow, error) {
+	var b strings.Builder
+	args := []any{activityResultBytes, activityInputBytes, snapshot}
+	b.WriteString(`
+		SELECT id, tool, session_id, kind,
+		       CASE WHEN kind = 'tool_result' THEN substr(COALESCE(text, ''), 1, ?) ELSE COALESCE(text, '') END,
+		       seq, COALESCE(tool_name, ''), COALESCE(tool_call_id, ''), COALESCE(is_error, 0),
+		       CASE WHEN kind = 'tool_call' THEN COALESCE(substr(payload -> '$.input', 1, ?), '') ELSE '' END,
+		       CASE WHEN kind = 'tool_result' THEN COALESCE(
+		           payload ->> '$.output.exitCode',
+		           payload ->> '$.output.exit_code',
+		           payload ->> '$.output.metadata.exit_code', '') ELSE '' END
+		FROM messages
+		WHERE id <= ?
+		  AND ((kind IN ('user_text', 'assistant_text') AND TRIM(text) != '')
+		       OR kind IN ('tool_call', 'tool_result'))
+		  AND (`)
+	for i, sess := range sessions {
+		if i > 0 {
+			b.WriteString(" OR ")
+		}
+		b.WriteString("(tool = ? AND session_id = ?)")
+		args = append(args, sess.Tool, sess.SessionID)
+	}
+	b.WriteString(`) ORDER BY tool, session_id, seq, id`)
+	rows, err := s.db.Query(b.String(), args...)
+	if err != nil {
+		return nil, fmt.Errorf("storage: skill activity: %w", err)
+	}
+	defer rows.Close()
+	var out []SpokenRow
+	for rows.Next() {
+		var row SpokenRow
+		var isErr int
+		if err := rows.Scan(&row.ID, &row.Tool, &row.SessionID, &row.Kind, &row.Text, &row.Seq,
+			&row.ToolName, &row.ToolCallID, &isErr, &row.Input, &row.ExitCode); err != nil {
+			return nil, fmt.Errorf("storage: scan skill activity: %w", err)
+		}
+		row.IsError = isErr != 0
 		out = append(out, row)
 	}
 	return out, rows.Err()
