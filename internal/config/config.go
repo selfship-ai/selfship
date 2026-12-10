@@ -4,6 +4,7 @@ import (
 	"flag"
 	"os"
 	"strconv"
+	"time"
 
 	"github.com/selfship-ai/selfship/internal/apphome"
 
@@ -19,16 +20,22 @@ type Config struct {
 	AllowRemote         bool
 	AuthToken           string
 	InsecureAllowRemote bool
+	// UpdateMode is UpdateAuto or UpdateOff.
+	UpdateMode string
+	// UpdateInterval is UpdateHourly or UpdateDaily.
+	UpdateInterval string
 }
 
 // Default returns production-friendly defaults for local development.
 func Default() Config {
 	home, _ := os.UserHomeDir()
 	return Config{
-		WebServerAddr: "127.0.0.1:45117",
-		MCPAddr:       "127.0.0.1:45118",
-		DataDir:       apphome.In(home, "ingest_data"),
-		LogJSON:       false,
+		WebServerAddr:  "127.0.0.1:45117",
+		MCPAddr:        "127.0.0.1:45118",
+		DataDir:        apphome.In(home, "ingest_data"),
+		LogJSON:        false,
+		UpdateMode:     UpdateAuto,
+		UpdateInterval: UpdateDaily,
 	}
 }
 
@@ -80,6 +87,10 @@ type fileConfig struct {
 		Addr string `yaml:"addr"`
 	} `yaml:"mcp"`
 	LogJSON bool `yaml:"log_json"`
+	Update  struct {
+		Mode     string `yaml:"mode"`
+		Interval string `yaml:"interval"`
+	} `yaml:"update"`
 }
 
 // LoadConfigFile reads ~/.selfship/sship-oss/config.yml and returns overrides.
@@ -108,6 +119,12 @@ func mergeConfig(base, over Config) Config {
 		base.DataDir = over.DataDir
 	}
 	base.LogJSON = over.LogJSON
+	if over.UpdateMode != "" {
+		base.UpdateMode = over.UpdateMode
+	}
+	if over.UpdateInterval != "" {
+		base.UpdateInterval = over.UpdateInterval
+	}
 	return base
 }
 
@@ -141,4 +158,12 @@ func EnvInt(key string, fallback int) int {
 		return fallback
 	}
 	return n
+}
+
+// UpdateEvery is how long the daemon waits between release checks.
+func (c Config) UpdateEvery() time.Duration {
+	if c.UpdateInterval == UpdateHourly {
+		return time.Hour
+	}
+	return 24 * time.Hour
 }

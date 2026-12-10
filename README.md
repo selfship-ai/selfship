@@ -26,7 +26,7 @@ The script picks the matching release and installs `selfship` and the hook helpe
 - Pin a version with `SELFSHIP_VERSION=v0.1.0` in the same command.
 - Skip the questions on macOS and Linux with `--non-interactive`. On Windows, set `SELFSHIP_NONINTERACTIVE=1` before the PowerShell command. That installs into `/usr/local/bin` when you can write there, otherwise `~/.local/bin`. Windows always uses `%USERPROFILE%\.local\bin` and adds it to your user PATH. It then starts the daemon and configures every tool it finds.
 - Coming from Aptsy? Selfship is its new name. Run the same installer. It stops Aptsy, removes the `aptsy` command and boot service, and moves `~/.aptsy` and your hook and MCP entries over to Selfship. Your captured chats and settings carry over. `APTSY_*` environment variables still work as fallbacks for `SELFSHIP_*`.
-- Run it as yourself. It writes config in your home directory and asks for sudo only when copying `selfship` into `/usr/local/bin` or registering the boot service.
+- Run it as yourself. It writes config in your home directory and asks for sudo only when linking `selfship` into `/usr/local/bin` or registering the boot service. On macOS and Linux the binary itself lives in `~/.selfship/sship-oss/bin`, so the daemon can install updates without sudo.
 
 ## Use
 
@@ -35,7 +35,8 @@ selfship init      # find installed agents, write hooks and config; MCP entries 
 selfship start     # run in the background
 selfship stop      # stop until the next selfship start
 selfship uninstall # remove Selfship from this machine
-selfship status    # check that it is up
+selfship status    # check that it is up, and whether an update is waiting
+selfship update    # install the latest release now and restart the daemon
 selfship version
 ```
 
@@ -88,9 +89,30 @@ To stop publishing, run `bash tailscale-ingest.sh --off`. Do not use `tailscale 
 
 Selfship's own model calls use the agent runtime you choose during `selfship init`, or later in the local UI at `http://127.0.0.1:45117/settings`. That choice is stored under `evaluation:` in `~/.selfship/sship-oss/config.yml`. Ready runtimes are prompted through the Agent Client Protocol when their command speaks it, and the model you pick is applied after the session opens. Claude Code and Codex use their own commands when an ACP adapter is not installed. Otherwise you set an OpenAI-compatible base URL and model; the API key goes in `~/.selfship/sship-oss/evaluation_api_key`, not in the yaml. Selfship does not read `OPENAI_API_KEY`. Chats are recorded whether or not a runtime is chosen.
 
-## Upgrade
+## Updates
 
-Run the install command again. It replaces `selfship` and `selfship-bridge`, and leaves an existing config in place unless you ask it to set the hooks up again. Restart a daemon that was already running so it picks up the new binary.
+Selfship updates itself. The daemon checks GitHub for a new release once a day. When it finds one, it downloads it, checks it against the release's `checksums.txt`, runs the new binary once to confirm it starts, then replaces `selfship` and `selfship-bridge` and restarts. If the new version does not answer on its port within two starts, the daemon puts the previous binaries back and does not install that version again on its own.
+
+Change this in `~/.selfship/sship-oss/config.yml`, or under Settings → Service → Updates in the local UI:
+
+```yaml
+update:
+  mode: auto      # auto installs updates; off only checks and tells you
+  interval: 24h   # how often to check: 1h or 24h
+```
+
+With `mode: off`, `selfship status` and the settings page show when a release is available. Install it with:
+
+```bash
+selfship update           # install the latest release and restart the daemon
+selfship update --check   # only say whether one is available
+```
+
+`selfship update` works whatever `mode` says. If `selfship` was installed in a folder you cannot write, such as `/usr/local/bin` from an older installer, the first `selfship update` asks for sudo once. It moves the binary to `~/.selfship/sship-oss/bin` and leaves a link in its place, so later updates install themselves.
+
+Running the install command again also upgrades. It replaces `selfship` and `selfship-bridge`, and leaves an existing config in place unless you ask it to set the hooks up again.
+
+Builds from source never update themselves.
 
 ## Uninstall
 

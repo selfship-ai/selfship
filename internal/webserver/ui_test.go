@@ -680,7 +680,7 @@ func TestSettingsSaveKeepsFileWhenEvaluationIsRejected(t *testing.T) {
 	if !strings.Contains(got, "127.0.0.1:46020") || !strings.Contains(got, "note: keep-me") || strings.Contains(got, "learn_enabled") {
 		t.Fatalf("rejected evaluation dropped the other settings:\n%s", got)
 	}
-	if strings.Contains(got, "mode:") {
+	if strings.Contains(got, "evaluation:") {
 		t.Fatalf("rejected evaluation was written:\n%s", got)
 	}
 	loaded, err := evaluation.Load()

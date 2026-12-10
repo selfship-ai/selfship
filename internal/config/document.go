@@ -29,16 +29,38 @@ type Document struct {
 	MCPAddr       string
 	LogJSON       bool
 	Tools         []ToolConfig
+	// UpdateMode is auto or off. Off still checks for releases and reports
+	// them; selfship update installs one.
+	UpdateMode string
+	// UpdateInterval is how often the daemon checks: 1h or 24h.
+	UpdateInterval string
 }
+
+// Update modes and intervals config.yml accepts under update:.
+const (
+	UpdateAuto = "auto"
+	UpdateOff  = "off"
+
+	UpdateHourly = "1h"
+	UpdateDaily  = "24h"
+)
+
+// ValidUpdateMode reports whether mode can be stored as update.mode.
+func ValidUpdateMode(mode string) bool { return mode == UpdateAuto || mode == UpdateOff }
+
+// ValidUpdateInterval reports whether s can be stored as update.interval.
+func ValidUpdateInterval(s string) bool { return s == UpdateHourly || s == UpdateDaily }
 
 // DefaultDocument is the file the settings page shows when config.yml is missing.
 func DefaultDocument() Document {
 	cfg := Default()
 	return Document{
-		Version:       1,
-		WebServerAddr: cfg.WebServerAddr,
-		DataDir:       cfg.DataDir,
-		MCPAddr:       cfg.MCPAddr,
+		Version:        1,
+		WebServerAddr:  cfg.WebServerAddr,
+		DataDir:        cfg.DataDir,
+		MCPAddr:        cfg.MCPAddr,
+		UpdateMode:     cfg.UpdateMode,
+		UpdateInterval: cfg.UpdateInterval,
 	}
 }
 
@@ -55,6 +77,12 @@ func (d Document) Config() Config {
 		cfg.DataDir = d.DataDir
 	}
 	cfg.LogJSON = d.LogJSON
+	if ValidUpdateMode(d.UpdateMode) {
+		cfg.UpdateMode = d.UpdateMode
+	}
+	if ValidUpdateInterval(d.UpdateInterval) {
+		cfg.UpdateInterval = d.UpdateInterval
+	}
 	return cfg
 }
 
@@ -68,6 +96,12 @@ func (d Document) Validate() error {
 	}
 	if strings.TrimSpace(d.DataDir) == "" {
 		return fmt.Errorf("data directory is required")
+	}
+	if !ValidUpdateMode(d.UpdateMode) {
+		return fmt.Errorf("update mode must be %s or %s", UpdateAuto, UpdateOff)
+	}
+	if !ValidUpdateInterval(d.UpdateInterval) {
+		return fmt.Errorf("update interval must be %s or %s", UpdateHourly, UpdateDaily)
 	}
 	for _, tool := range d.Tools {
 		if !ValidToolName(tool.Name) {
@@ -171,6 +205,15 @@ func SaveDocument(path string, doc Document, evaluation *yaml.Node) error {
 	}
 
 	setBool(mapping, "log_json", doc.LogJSON)
+	if ValidUpdateMode(doc.UpdateMode) || ValidUpdateInterval(doc.UpdateInterval) {
+		update := ensureMap(mapping, "update")
+		if ValidUpdateMode(doc.UpdateMode) {
+			setScalar(update, "mode", doc.UpdateMode)
+		}
+		if ValidUpdateInterval(doc.UpdateInterval) {
+			setScalar(update, "interval", doc.UpdateInterval)
+		}
+	}
 	deleteKey(mapping, "learn_enabled")
 	deleteKey(mapping, "retrieval_enabled")
 	deleteKey(mapping, "promotion_enabled")
@@ -231,6 +274,14 @@ func parseDocument(b []byte) (Document, error) {
 	doc.WebServerAddr = canonicalListener(doc.WebServerAddr, "127.0.0.1:8787", "127.0.0.1:45117")
 	doc.MCPAddr = canonicalListener(doc.MCPAddr, "127.0.0.1:8788", "127.0.0.1:45118")
 	doc.LogJSON = fc.LogJSON
+	// An unknown value is kept so the settings page shows what the file says
+	// and refuses to save it; Config() reads it as the default.
+	if v := strings.ToLower(strings.TrimSpace(fc.Update.Mode)); v != "" {
+		doc.UpdateMode = v
+	}
+	if v := strings.ToLower(strings.TrimSpace(fc.Update.Interval)); v != "" {
+		doc.UpdateInterval = v
+	}
 	doc.Tools = toolsFromNode(&root)
 	return doc, nil
 }

@@ -95,6 +95,10 @@ func TestBinaryPathsIncludesInstallLocations(t *testing.T) {
 		"/usr/local/bin/aptsy",
 		"/Users/me/.local/bin/aptsy",
 		"/usr/local/bin/selfship",
+		// Updates keep the replaced binary beside it.
+		"/usr/local/bin/selfship.prev",
+		"/usr/local/bin/selfship.new",
+		"/usr/local/bin/selfship.old",
 	}
 	if len(got) != len(want) {
 		t.Fatal(got)

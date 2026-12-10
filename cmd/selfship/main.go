@@ -58,6 +58,8 @@ func main() {
 		os.Exit(runAnalyse())
 	case "ingest-key":
 		os.Exit(runIngestKey())
+	case "update":
+		os.Exit(runUpdate())
 	case "version":
 		fmt.Printf("selfship %s (commit %s, built %s)\n", version.Version, version.Commit, version.Date)
 	case "help", "-h", "--help":
@@ -85,6 +87,8 @@ Usage:
   selfship analyse  Look at your chats now and propose skills
   selfship ingest-key Print the key cloud sessions use to post to this daemon
                  --rotate    replace the key; bridges using the old one stop working
+  selfship update   Install the latest release now and restart the daemon
+                 --check     only say whether a newer release exists
   selfship version  Print version info
 
 Flags (for start):
@@ -523,6 +527,7 @@ func runStatus() int {
 		}
 	}
 	printEvaluation()
+	printUpdateStatus()
 
 	if wsResp == nil && mcpResp == nil {
 		return 1

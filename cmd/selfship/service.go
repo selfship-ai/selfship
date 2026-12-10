@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -118,16 +120,55 @@ func runService() int {
 		logger.Error("pid file", "error", err)
 		return 1
 	}
-	defer releasePID()
+
+	updater, err := newDaemonUpdater(logger)
+	if err != nil {
+		logger.Warn("automatic updates are off", "error", err)
+	}
+	// A new version that keeps failing to start is replaced by the previous one.
+	if updater != nil && updater.started() {
+		releasePID()
+		return relaunchOrFail(updater.exe, logger)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 
-	if err := app.Run(ctx, cfg, logger); err != nil {
-		logger.Error("selfship exited with error", "error", err)
+	var restart atomic.Bool
+	if updater != nil {
+		go updater.confirmWhenHealthy(ctx, cfg.WebServerAddr)
+		go updater.loop(ctx, func() {
+			restart.Store(true)
+			cancel()
+		})
+	}
+
+	runErr := app.Run(ctx, cfg, logger)
+	releasePID()
+	if runErr != nil {
+		logger.Error("selfship exited with error", "error", runErr)
+		if updater != nil && updater.failed(runErr) {
+			return relaunchOrFail(updater.exe, logger)
+		}
 		return 1
 	}
+	if restart.Load() {
+		logger.Info("restarting into the new version")
+		return relaunchOrFail(updater.exe, logger)
+	}
 	logger.Info("selfship stopped cleanly")
+	return 0
+}
+
+// relaunchOrFail runs the installed binary in place of this process. On Unix
+// it does not return when it works.
+func relaunchOrFail(exe string, logger *slog.Logger) int {
+	if err := relaunch(relaunchPath(exe)); err != nil {
+		logger.Error("relaunch failed", "error", err)
+		return 1
+	}
 	return 0
 }
 
@@ -377,6 +418,11 @@ func darwinPlist(bin, username, home, logPath string, args []string) string {
   </dict>
   <key>RunAtLoad</key>
   <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
   <key>StandardOutPath</key>
   <string>%s</string>
   <key>StandardErrorPath</key>

@@ -17,7 +17,7 @@ templ settingsPageView(page settingsPage) {
 					</header>
 					if page.Saved {
 						<div role="alert" class="settings-banner settings-banner--success">
-							<span>Saved. The evaluation model applies on its next call. Other settings apply the next time Selfship starts.</span>
+							<span>Saved. The evaluation model applies on its next call and update settings within a minute. Other settings apply the next time Selfship starts.</span>
 						</div>
 					}
 					if page.Error != "" {
@@ -57,6 +57,32 @@ templ settingsPageView(page settingsPage) {
 											<span class="settings-switch-track" aria-hidden="true"></span>
 										</label>
 									</div>
+								</div>
+							</div>
+							<div class="settings-card" id="settings-updates">
+								<div class="settings-card-intro">
+									<h3 class="settings-card-title">Updates</h3>
+									<p class="settings-card-desc">{ page.UpdateStatus }</p>
+								</div>
+								<div class="settings-fields">
+									<div class="settings-row settings-row--switch">
+										<div class="settings-row-copy">
+											<span class="settings-row-title">Install updates automatically</span>
+											<span class="settings-row-desc">When off, Selfship still checks and tells you. Install with <code class="settings-code">selfship update</code>.</span>
+										</div>
+										<label class="settings-switch">
+											<input type="hidden" name="update_auto" value="0"/>
+											<input type="checkbox" class="settings-switch-input" name="update_auto" value="1" checked?={ page.Doc.UpdateMode != "off" }/>
+											<span class="settings-switch-track" aria-hidden="true"></span>
+										</label>
+									</div>
+									<label class="settings-field">
+										<span class="settings-field-label">Check for updates</span>
+										<select class="settings-control settings-control--select" name="update_interval">
+											<option value="24h" selected?={ page.Doc.UpdateInterval != "1h" }>Every 24 hours</option>
+											<option value="1h" selected?={ page.Doc.UpdateInterval == "1h" }>Every hour</option>
+										</select>
+									</label>
 								</div>
 							</div>
 						</section>

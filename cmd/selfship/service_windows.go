@@ -84,3 +84,16 @@ func removeLegacyService() error {
 	}
 	return os.RemoveAll(filepath.Join(base, legacyName))
 }
+
+// restartService stops a running daemon and starts the binary now installed.
+// It returns false when no daemon is running.
+func restartService() (bool, error) {
+	pid, err := readPID()
+	if err != nil || !processAlive(pid) {
+		return false, nil
+	}
+	if err := stopRecordedProcess(); err != nil {
+		return true, err
+	}
+	return true, startBackground(nil)
+}

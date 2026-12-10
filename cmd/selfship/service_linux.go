@@ -183,3 +183,22 @@ func removeLegacyService() error {
 	_ = os.RemoveAll(filepath.Join(home, ".local", "state", legacyName))
 	return nil
 }
+
+// restartService restarts a running systemd daemon so it runs the binary now
+// installed. It returns false when the daemon is not running.
+func restartService() (bool, error) {
+	mode, _ := readServiceMode()
+	switch mode {
+	case "system":
+		if exec.Command("systemctl", "is-active", "--quiet", "selfship").Run() != nil {
+			return false, nil
+		}
+		return true, sudo("systemctl", "restart", "selfship")
+	case "user":
+		if exec.Command("systemctl", "--user", "is-active", "--quiet", "selfship").Run() != nil {
+			return false, nil
+		}
+		return true, runCmd("systemctl", "--user", "restart", "selfship")
+	}
+	return false, nil
+}

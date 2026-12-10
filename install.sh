@@ -300,6 +300,22 @@ install_file() {
   fi
 }
 
+# link_file TARGET DIR NAME points DIR/NAME at TARGET, with sudo when DIR is
+# not writable, as install_file does.
+link_file() {
+  local target="$1" dest_dir="$2" name="$3"
+  mkdir -p "$dest_dir" 2>/dev/null || true
+  if [[ -w "$dest_dir" ]]; then
+    ln -sfn "$target" "${dest_dir}/${name}"
+  elif ! has_terminal || [[ "$NON_INTERACTIVE" == true ]]; then
+    die "${dest_dir} is not writable. Re-run without --non-interactive to allow sudo, or choose ~/.local/bin."
+  else
+    info "Linking ${dest_dir}/${name} requires sudo."
+    sudo mkdir -p "$dest_dir"
+    sudo ln -sfn "$target" "${dest_dir}/${name}"
+  fi
+}
+
 # A login shell that sources both rc files must not prepend the directory twice.
 SHELL_PATH_LINE='case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac'
 SHELL_PATH_RE='^[[:space:]]*([^#[:space:]].*)?PATH=.*\.local/bin'
@@ -656,7 +672,10 @@ main() {
   download_release
   retire_aptsy
   choose_bindir
-  install_file "$WORK/selfship" "$BINDIR" selfship
+  # The binary lives in a folder this user owns, so the daemon, which runs as
+  # this user, can install updates. BINDIR gets a link to it.
+  install_file "$WORK/selfship" "${HOME}/.selfship/sship-oss/bin" selfship
+  link_file "${HOME}/.selfship/sship-oss/bin/selfship" "$BINDIR" selfship
   install_file "$WORK/selfship-bridge" "${HOME}/.selfship/sship-oss/hooks" selfship-bridge
   SELFSHIP="${BINDIR}/selfship"
   info "Installed ${SELFSHIP}"

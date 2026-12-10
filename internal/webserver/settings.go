@@ -11,6 +11,8 @@ import (
 
 	"github.com/selfship-ai/selfship/internal/config"
 	"github.com/selfship-ai/selfship/internal/evaluation"
+	"github.com/selfship-ai/selfship/internal/update"
+	"github.com/selfship-ai/selfship/internal/version"
 	"gopkg.in/yaml.v3"
 )
 
@@ -29,6 +31,7 @@ type settingsPage struct {
 	Custom        bool
 	SelectedModel string
 	CanRefresh    bool
+	UpdateStatus  string
 }
 
 type settingsTool struct {
@@ -160,6 +163,15 @@ func documentFromForm(r *http.Request, prev config.Document) (config.Document, e
 	}
 	if _, ok := r.PostForm["log_json"]; ok {
 		doc.LogJSON = postedBool(r, "log_json")
+	}
+	if _, ok := r.PostForm["update_auto"]; ok {
+		doc.UpdateMode = config.UpdateOff
+		if postedBool(r, "update_auto") {
+			doc.UpdateMode = config.UpdateAuto
+		}
+	}
+	if v, ok := formValue(r, "update_interval"); ok {
+		doc.UpdateInterval = strings.TrimSpace(v)
 	}
 	if names, ok := r.PostForm["tool_name"]; ok {
 		homes := r.PostForm["tool_home"]
@@ -400,10 +412,11 @@ func (s *Server) composeSettings(doc config.Document, current evaluation.Setting
 	models, alias := s.sessionCatalog()
 	agents := evaluation.Agents(models)
 	page := settingsPage{
-		Current:  current,
-		Doc:      doc,
-		Agents:   []settingsAgent{},
-		KeySaved: evaluation.KeySaved(current.OpenAI.APIKeyFile) || evaluation.KeySaved(evaluation.DefaultKeyFile()),
+		Current:      current,
+		Doc:          doc,
+		Agents:       []settingsAgent{},
+		KeySaved:     evaluation.KeySaved(current.OpenAI.APIKeyFile) || evaluation.KeySaved(evaluation.DefaultKeyFile()),
+		UpdateStatus: updateStatus(),
 	}
 	shown := append([]config.ToolConfig(nil), doc.Tools...)
 	sort.SliceStable(shown, func(i, j int) bool {
@@ -637,4 +650,30 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(true)
 	_ = enc.Encode(v)
+}
+
+// updateStatus describes the running version and the last release check.
+func updateStatus() string {
+	msg := "This is version " + version.Version + "."
+	if !update.IsRelease(version.Version) {
+		return msg + " Builds from source do not update themselves."
+	}
+	st, err := update.LoadState(update.StatePath())
+	switch {
+	case err != nil:
+		return msg
+	case st.Pending != nil:
+		msg += " Version " + st.Pending.To + " is installed and starting."
+	case update.Newer(version.Version, st.Latest):
+		msg += " Version " + st.Latest + " is available."
+	case !st.CheckedAt.IsZero():
+		msg += " Up to date as of " + st.CheckedAt.Local().Format("2006-01-02 15:04") + "."
+	}
+	if st.Note != "" {
+		msg += " " + st.Note
+	}
+	if st.Error != "" {
+		msg += " " + st.Error
+	}
+	return msg
 }

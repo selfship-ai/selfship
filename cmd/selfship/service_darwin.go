@@ -131,3 +131,13 @@ func removeLegacyService() error {
 	_ = os.Remove(filepath.Join(home, "Library", "Logs", legacyName+".log"))
 	return nil
 }
+
+// restartService restarts a running launchd daemon so it runs the binary now
+// installed. It returns false when no daemon is loaded.
+func restartService() (bool, error) {
+	mode, _ := readServiceMode()
+	if mode != "launchd" || !launchdServiceLoaded() {
+		return false, nil
+	}
+	return true, sudo("launchctl", "kickstart", "-k", "system/"+launchdLabel)
+}

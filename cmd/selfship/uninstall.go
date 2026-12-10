@@ -124,7 +124,8 @@ func binaryPaths(home, exe string) []string {
 		}
 	}
 	if exe != "" {
-		paths = append(paths, exe)
+		// Updates leave the replaced binary beside the new one.
+		paths = append(paths, exe, exe+".prev", exe+".new", exe+".old")
 	}
 	return paths
 }
