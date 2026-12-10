@@ -205,4 +205,18 @@ func TestUpsertProposedSkillsKeepsVerdictAndCounts(t *testing.T) {
 	if got, _, _ = store.SkillProposal("k"); got.Verdict != "edit" || got.VerdictReason != "trimmed" {
 		t.Fatalf("got = %+v", got)
 	}
+	if len(got.Sessions) != 0 {
+		t.Fatalf("sessions = %v", got.Sessions)
+	}
+	if err := store.UpsertProposedSkills([]storage.SkillProposal{{Key: "k", Title: "T2", Body: "B2", Sessions: []string{"cursor a", "codex b"}}}); err != nil {
+		t.Fatal(err)
+	}
+	// A later write without sessions keeps them.
+	if err := store.UpsertProposedSkills([]storage.SkillProposal{{Key: "k", Title: "T2", Body: "B2"}}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := store.ListSkillProposals()
+	if err != nil || len(list) != 1 || strings.Join(list[0].Sessions, ",") != "cursor a,codex b" {
+		t.Fatalf("list = %+v err = %v", list, err)
+	}
 }

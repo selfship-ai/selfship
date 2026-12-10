@@ -30,10 +30,38 @@ func TestClassify(t *testing.T) {
 		"yes push it directly on main":                 OutcomeSuccess,
 		"no need, this is good to send":                OutcomeNeutral,
 		"abstract it out so it works for more sources": OutcomeNeutral,
-		"knowledge base is in docs/":                   OutcomeNeutral, // "no" is not a prefix match
-		"notes:\nno, this line does not count":         OutcomeNeutral, // only the first line is read
-		"":                                             OutcomeNeutral,
-		"the network works differently on prod.":       OutcomeNeutral, // "works" leads only as the first word
+		// Found by reading labelled steps from real history.
+		"wait for the pr":                                OutcomeNeutral,
+		"wait for 10 minutes, check greptile":            OutcomeNeutral,
+		"wait, all of this was working a few hours back": OutcomeCorrected,
+		"no, its fine. can you put these lists in gtm":   OutcomeNeutral,
+		"no change needed, comment with your findings":   OutcomeNeutral,
+		"add this as a comment in the same issue":        OutcomeNeutral,
+		"/double-check in case you missed anything":      OutcomeNeutral,
+		"(b) i still dont see a small table":             OutcomeCorrected,
+		"hmm, this is dangerous. make it env specific":   OutcomeCorrected,
+		"why are you trying with usdg and not usdc?":     OutcomeCorrected,
+		"your message says x, which is not true":         OutcomeCorrected,
+		"not now, for now just create a plan":            OutcomeNeutral,
+		"nope, its all good.":                            OutcomeNeutral,
+		"something's wrong. a comment was recorded":      OutcomeCorrected,
+		"explore option d in detail. what would it take for us to do that? can we also have a situation where if a certain app does not contain any changes, that is not": OutcomeNeutral,
+		"investigate more into these issues and tell me everything that is wrong here and what would set them correctly please thanks":                                    OutcomeNeutral,
+		"commit push":                         OutcomeSuccess,
+		"push":                                OutcomeSuccess,
+		"commit now":                          OutcomeSuccess,
+		"git commit, push origin,":            OutcomeSuccess,
+		"new branch, commit, push, no pr":     OutcomeSuccess,
+		"lets go live.":                       OutcomeSuccess,
+		"yup":                                 OutcomeNeutral,
+		"yes, redeploy":                       OutcomeSuccess,
+		"this is fine. also add some logging": OutcomeSuccess,
+		"okay i can confirm i see this in the ui": OutcomeSuccess,
+		"commit in new branch push & open pr":     OutcomeSuccess,
+		"knowledge base is in docs/":              OutcomeNeutral, // "no" is not a prefix match
+		"notes:\nno, this line does not count":    OutcomeNeutral, // only the first line is read
+		"":                                        OutcomeNeutral,
+		"the network works differently on prod.":  OutcomeNeutral, // "works" leads only as the first word
 	}
 	for in, want := range cases {
 		if got := Classify(in); got != want {

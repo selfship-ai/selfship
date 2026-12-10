@@ -125,9 +125,9 @@ func TestSkillsPageLabelsThePreviousRun(t *testing.T) {
 	h := webserver.New("127.0.0.1:0", store, nil, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler()
 
 	body := localGet(t, h, "/skills").Body.String()
-	when := failedAt.Local().Format("15:04")
+	when := pageTime(failedAt)
 	for _, want := range []string{
-		"Analysing your chats since " + failedAt.Add(15*time.Minute).Local().Format("15:04"),
+		"Analysing your chats since " + pageTime(failedAt.Add(15*time.Minute)),
 		"The last run failed at " + when + ": inference: cursor-agent",
 		"data-poll",
 		`src="/static/skills.js"`,
@@ -148,7 +148,17 @@ func TestSkillsPageLabelsThePreviousRun(t *testing.T) {
 	if strings.Contains(body, "data-poll") || strings.Contains(body, "Analysing your chats") || strings.Contains(body, "Failed to initialize") {
 		t.Fatalf("finished page still shows the old run:\n%s", body)
 	}
-	if !strings.Contains(body, "The last run finished at "+run.FinishedAt.Local().Format("15:04")) {
+	if !strings.Contains(body, "The last run finished at "+pageTime(run.FinishedAt)) {
 		t.Fatalf("finished time missing:\n%s", body)
 	}
+}
+
+// pageTime formats t as the skills page does: the time alone today, and the
+// date too otherwise, so the test passes in the minutes after midnight.
+func pageTime(t time.Time) string {
+	local := t.Local()
+	if y, m, d := time.Now().Date(); local.Year() == y && local.Month() == m && local.Day() == d {
+		return local.Format("15:04")
+	}
+	return local.Format("Jan 2, 15:04")
 }

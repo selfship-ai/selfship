@@ -423,7 +423,8 @@ func TestPassStoresOnlyVerifiedProposals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].Key != "rotate" || got[0].Verdict != VerdictKeep || got[0].VerdictReason != "All three rotate it." {
+	if len(got) != 1 || got[0].Key != "rotate" || got[0].Verdict != VerdictKeep || got[0].VerdictReason != "All three rotate it." ||
+		strings.Join(got[0].Sessions, ",") != "cursor one,cursor two,cursor three" {
 		t.Fatalf("proposals = %+v", got)
 	}
 	if !strings.Contains(logs.String(), `msg="skill verification complete" checked=2 kept=1 edited=0 dropped=1`) {

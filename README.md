@@ -93,7 +93,7 @@ Selfship's own model calls use the agent runtime you choose during `selfship ini
 
 The Skills page at `http://127.0.0.1:45117/skills` lists jobs Selfship saw you do with your agents in at least three sessions, written up as skills you can edit, accept, or ignore. Selfship looks every 6 hours, or when you press **Analyse Now** (`selfship analyse` does the same). It uses the runtime chosen in Settings.
 
-Selfship reads what you asked, what the agent answered, and what the agent did: the commands it ran, the files it read and edited, and the calls that failed. Your next message decides how each step went. "No", "wait", or "still broken" marks it corrected. "Perfect", "works", or "ship it" marks it a success. Each proposed skill has these parts:
+Selfship reads what you asked, what the agent answered, and what the agent did: the commands it ran, the files it read and edited, and the calls that failed. Your next message decides how each step went. "No", "wait", or "still broken" marks it corrected. "Perfect", "works", "ship it", or "commit and push" marks it a success. Each proposed skill has these parts:
 
 - **Steps** that name the commands and files the sessions used.
 - **Verification**: how to check the job worked. A proposal without one is not shown.

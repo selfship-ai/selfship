@@ -167,6 +167,9 @@ func Group(rows []TurnRow) []Dialogue {
 	lastKey := ""
 	for _, row := range rows {
 		text := strings.TrimSpace(row.Text)
+		if row.Kind == "user_text" {
+			text = stripTimestamp(text)
+		}
 		spoken := text != "" && (row.Kind == "user_text" || row.Kind == "assistant_text")
 		if spoken && row.Kind == "user_text" && Injected(text) {
 			// Harness text stored on the user role is not a person speaking

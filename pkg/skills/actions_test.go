@@ -291,3 +291,16 @@ func TestGroupKeepsRepeatedLineAfterToolCalls(t *testing.T) {
 		t.Fatalf("max id = %d", ds[0].MaxID)
 	}
 }
+
+func TestGroupStripsCursorTimestamps(t *testing.T) {
+	ds := Group([]TurnRow{
+		{ID: 1, Tool: "cursor", SessionID: "s", Kind: "user_text", Text: "deploy it"},
+		{ID: 2, Tool: "cursor", SessionID: "s", Kind: "assistant_text", Text: "Deployed."},
+		{ID: 3, Tool: "cursor", SessionID: "s", Kind: "user_text", Text: "<timestamp>Monday, Sep 21, 2026, 2:53 PM</timestamp>\n<system_notification>The following task has finished.</system_notification>"},
+		{ID: 4, Tool: "cursor", SessionID: "s", Kind: "user_text", Text: "<timestamp>Monday</timestamp> no, the other cluster"},
+	})
+	steps := Steps(ds[0])
+	if len(steps) != 2 || steps[0].Outcome != OutcomeCorrected || steps[1].User != "no, the other cluster" {
+		t.Fatalf("steps = %+v", steps)
+	}
+}
