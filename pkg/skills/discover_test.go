@@ -15,17 +15,19 @@ func TestGroupDropsUnspoken(t *testing.T) {
 		{ID: 5, Tool: "cursor", SessionID: "a", Kind: "assistant_text", Text: "fixed", Seq: 5},
 		{ID: 6, Tool: "cursor", SessionID: "a", Kind: "user_text", Text: "   ", Seq: 6},
 	})
-	if len(got) != 1 || len(got[0].Turns) != 2 {
+	if len(got) != 1 || len(got[0].Turns) != 3 {
 		t.Fatalf("dialogues = %#v", got)
 	}
-	if got[0].Turns[0].Text != "fix the build" || got[0].Turns[1].Text != "fixed" {
-		t.Fatalf("turns = %#v", got[0].Turns)
+	// The tool call opens an assistant turn with no text; its output is not kept.
+	turns := got[0].Turns
+	if turns[0].Text != "fix the build" || turns[1].Text != "" || len(turns[1].Actions) != 1 || turns[2].Text != "fixed" {
+		t.Fatalf("turns = %#v", turns)
 	}
 	if got[0].MaxID != 5 {
 		t.Fatalf("max id = %d", got[0].MaxID)
 	}
 	rendered := renderDialogue(clipDialogue(got[0]))
-	if strings.Contains(rendered, "secret plan") || strings.Contains(rendered, "go test") {
+	if strings.Contains(rendered, "secret plan") || strings.Contains(rendered, "go test") || strings.Contains(rendered, "ok") {
 		t.Fatalf("unspoken text leaked: %s", rendered)
 	}
 }
@@ -105,7 +107,7 @@ func TestMergeLeavesDecidedAndEdited(t *testing.T) {
 
 func TestParseUsesMatchKey(t *testing.T) {
 	raw := `{"skills":[
-		{"key":"other","match_key":"open-one","title":"Fresh","body":"new body","evidence":"twice"},
+		{"key":"other","match_key":"open-one","title":"Fresh","body":"new body\n## Verification\nCheck it.","evidence":"twice"},
 		{"key":"","title":"missing","body":"x","evidence":""},
 		{"key":"once","title":"","body":"x","evidence":""}
 	]}`

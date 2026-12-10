@@ -44,7 +44,7 @@ func TestMergeCapsNewProposals(t *testing.T) {
 }
 
 func TestParseReadsSessionsAndFence(t *testing.T) {
-	got, err := Parse("```json\n{\"skills\":[{\"key\":\"k\",\"title\":\"T\",\"body\":\"B\",\"sessions\":[\"cursor a\"]}]}\n```")
+	got, err := Parse("```json\n{\"skills\":[{\"key\":\"k\",\"title\":\"T\",\"body\":\"B\\n## Verification\\nCheck it.\",\"sessions\":[\"cursor a\"]}]}\n```")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,8 +77,8 @@ func TestDiscoverAppliesThresholdAfterReduce(t *testing.T) {
 				t.Fatalf("reduce prompt lacks sessions: %s", req.User)
 			}
 			return inference.ChatResponse{Content: fmt.Sprintf(`{"skills":[
-				{"key":"rotate-secret","title":"Rotate a prod secret","body":"steps","evidence":"e","sessions":[%q,%q,%q]},
-				{"key":"invented","title":"Invented","body":"steps","evidence":"e","sessions":["cursor s00","cursor s01","cursor s02"]}
+				{"key":"rotate-secret","title":"Rotate a prod secret","body":"steps\n## Verification\nCheck it.","evidence":"e","sessions":[%q,%q,%q]},
+				{"key":"invented","title":"Invented","body":"steps\n## Verification\nCheck it.","evidence":"e","sessions":["cursor s00","cursor s01","cursor s02"]}
 			]}`, cited[0], cited[1], cited[2])}, nil
 		}
 		// One candidate per batch, cited from the first session in it.
@@ -90,7 +90,7 @@ func TestDiscoverAppliesThresholdAfterReduce(t *testing.T) {
 			}
 		}
 		cited = append(cited, first)
-		return inference.ChatResponse{Content: fmt.Sprintf(`{"skills":[{"key":"rotate-secret","title":"Rotate a prod secret","body":"steps","evidence":"once","sessions":[%q]}]}`, first)}, nil
+		return inference.ChatResponse{Content: fmt.Sprintf(`{"skills":[{"key":"rotate-secret","title":"Rotate a prod secret","body":"steps\n## Verification\nCheck it.","evidence":"once","sessions":[%q]}]}`, first)}, nil
 	}}
 	found, err := Discover(context.Background(), model, Input{Dialogues: dialogues})
 	if err != nil {

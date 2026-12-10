@@ -89,6 +89,24 @@ To stop publishing, run `bash tailscale-ingest.sh --off`. Do not use `tailscale 
 
 Selfship's own model calls use the agent runtime you choose during `selfship init`, or later in the local UI at `http://127.0.0.1:45117/settings`. That choice is stored under `evaluation:` in `~/.selfship/sship-oss/config.yml`. Ready runtimes are prompted through the Agent Client Protocol when their command speaks it, and the model you pick is applied after the session opens. Claude Code and Codex use their own commands when an ACP adapter is not installed. Otherwise you set an OpenAI-compatible base URL and model; the API key goes in `~/.selfship/sship-oss/evaluation_api_key`, not in the yaml. Selfship does not read `OPENAI_API_KEY`. Chats are recorded whether or not a runtime is chosen.
 
+### Skills
+
+The Skills page at `http://127.0.0.1:45117/skills` lists jobs Selfship saw you do with your agents in at least three sessions, written up as skills you can edit, accept, or ignore. Selfship looks every 6 hours, or when you press **Analyse Now** (`selfship analyse` does the same). It uses the runtime chosen in Settings.
+
+Selfship reads what you asked, what the agent answered, and what the agent did: the commands it ran, the files it read and edited, and the calls that failed. Your next message decides how each step went. "No", "wait", or "still broken" marks it corrected. "Perfect", "works", or "ship it" marks it a success. Each proposed skill has these parts:
+
+- **Steps** that name the commands and files the sessions used.
+- **Verification**: how to check the job worked. A proposal without one is not shown.
+- **Failure modes**: mistakes you corrected in those sessions, each with the fix that followed.
+
+Before a new or changed skill is shown, Selfship checks it against the sessions it came from. Steps, commands, or failure modes those sessions do not show are removed, and so is a skill those sessions do not support. Each card shows:
+
+- **Why this was proposed**: what repeats across the sessions.
+- How many steps in those sessions succeeded and how many you corrected.
+- What the check found. "Checked against its sessions" means the skill passed as written. "Corrected after checking against its sessions" means parts the sessions did not support were removed.
+
+Skills you accept, ignore, or edit are never changed by later passes.
+
 ## Updates
 
 Selfship updates itself. The daemon checks GitHub for a new release once a day. When it finds one, it downloads it, checks it against the release's `checksums.txt`, runs the new binary once to confirm it starts, then replaces `selfship` and `selfship-bridge` and restarts. If the new version does not answer on its port within two starts, the daemon puts the previous binaries back and does not install that version again on its own.

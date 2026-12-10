@@ -1098,6 +1098,12 @@ nav[aria-label="Agent"] a.on,
   border-radius: 0 0.5rem 0.5rem 0;
   background: color-mix(in oklab, var(--settings-accent) 6%, transparent);
 }
+.skill-evidence .skill-outcomes,
+.skill-outcomes {
+  margin: 0;
+  font-size: 0.75rem;
+  color: color-mix(in oklab, currentColor 65%, transparent);
+}
 .skill-evidence p {
   margin: 0;
   font-size: 0.8125rem;

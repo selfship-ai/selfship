@@ -75,6 +75,10 @@ func runOnce(ctx context.Context, store *storage.Store, model inference.Client, 
 	if rep.judged > 0 {
 		logger.Info("skill review complete", "reviewed", rep.judged, "removed", rep.removed)
 	}
+	if v := rep.verify; v.Checked > 0 || v.Dropped > 0 {
+		logger.Info("skill verification complete",
+			"checked", v.Checked, "kept", v.Kept, "edited", v.Edited, "dropped", v.Dropped)
+	}
 	if rep.ran {
 		logger.Info("skill discovery complete",
 			"status", rep.status,
@@ -96,6 +100,7 @@ type report struct {
 	updated  int
 	judged   int // open proposals reviewed against a new prompt version
 	removed  int // open proposals that review dropped
+	verify   VerifyStats
 }
 
 // Pass runs one discovery check when one is due.
@@ -146,7 +151,7 @@ func pass(ctx context.Context, store *storage.Store, model inference.Client, now
 			run.Mode = "incremental"
 		}
 	}
-	page, err := store.SpokenForSkills(storage.SkillQuery{
+	page, err := store.ActivityForSkills(storage.SkillQuery{
 		SnapshotID:   run.SnapshotID,
 		AfterTool:    run.ResumeTool,
 		AfterSession: run.ResumeSession,
@@ -170,12 +175,18 @@ func pass(ctx context.Context, store *storage.Store, model inference.Client, now
 	if err := store.MarkSkillRunStarted(clock()); err != nil {
 		return rep, fail(store, run, seenSeq, now, err)
 	}
-	found, err := Discover(ctx, model, Input{
+	in := Input{
 		Dialogues: taken,
 		Digest:    digestOf(page.Digest),
 		Existing:  existing,
 		Installed: have,
-	})
+	}
+	found, err := Discover(ctx, model, in)
+	if err == nil {
+		var vs VerifyStats
+		found, vs, err = Verify(ctx, model, in, found)
+		rep.verify = vs
+	}
 	if err != nil {
 		if errors.Is(err, ErrModelUnconfigured) {
 			return rep, err
@@ -315,6 +326,8 @@ func groupStored(rows []storage.SpokenRow) []Dialogue {
 		in[i] = TurnRow{
 			ID: row.ID, Tool: row.Tool, SessionID: row.SessionID,
 			Kind: row.Kind, Text: row.Text, Seq: row.Seq,
+			ToolName: row.ToolName, ToolCallID: row.ToolCallID, IsError: row.IsError,
+			Input: row.Input, ExitCode: row.ExitCode,
 		}
 	}
 	return Group(in)
@@ -338,6 +351,8 @@ func storedProposals(store *storage.Store) ([]Proposal, error) {
 		out[i] = Proposal{
 			Key: row.Key, Title: row.Title, Body: row.Body, Evidence: row.Evidence,
 			Status: row.Status, Edited: row.Edited,
+			Succeeded: row.Succeeded, Corrected: row.Corrected,
+			Verdict: row.Verdict, VerdictReason: row.VerdictReason,
 		}
 	}
 	return out, nil
@@ -349,6 +364,8 @@ func toStored(items []Proposal) []storage.SkillProposal {
 		out[i] = storage.SkillProposal{
 			Key: item.Key, Title: item.Title, Body: item.Body, Evidence: item.Evidence,
 			Status: item.Status, Edited: item.Edited,
+			Succeeded: item.Succeeded, Corrected: item.Corrected,
+			Verdict: item.Verdict, VerdictReason: item.VerdictReason,
 		}
 	}
 	return out
