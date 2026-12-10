@@ -194,11 +194,16 @@ func Group(rows []TurnRow) []Dialogue {
 				role = "user"
 				open = nil
 			}
-			if lastSpoken(d.Turns) == (Turn{Role: role, Text: text}).key() {
-				// Some agents store the same line twice in a row.
+			if n := len(d.Turns); n > 0 && len(d.Turns[n-1].Actions) == 0 &&
+				d.Turns[n-1].Role == role && d.Turns[n-1].Text == text {
+				// Some agents store the same line twice in a row. A line
+				// repeated after tool calls is a new turn and is kept.
 				continue
 			}
 			d.Turns = append(d.Turns, Turn{Role: role, Text: text})
+			if row.ID > d.MaxID {
+				d.MaxID = row.ID
+			}
 		case "tool_call":
 			if len(d.Turns) == 0 || d.Turns[len(d.Turns)-1].Role != "assistant" {
 				d.Turns = append(d.Turns, Turn{Role: "assistant"})
@@ -230,23 +235,8 @@ func Group(rows []TurnRow) []Dialogue {
 				d.Turns[r.turn].Actions[r.action].Failed = true
 			}
 		}
-		if row.ID > d.MaxID {
-			d.MaxID = row.ID
-		}
 	}
 	return out
-}
-
-func (t Turn) key() string { return t.Role + "\x00" + t.Text }
-
-// lastSpoken is the key of the last turn with text.
-func lastSpoken(turns []Turn) string {
-	for i := len(turns) - 1; i >= 0; i-- {
-		if turns[i].Text != "" {
-			return turns[i].key()
-		}
-	}
-	return ""
 }
 
 // Batches splits prepared dialogues so each batch stays under the size cap.
