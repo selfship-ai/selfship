@@ -176,3 +176,33 @@ func TestActivityForSkillsAddsToolRows(t *testing.T) {
 		t.Fatalf("SpokenForSkills rows = %d", len(spoken.Rows))
 	}
 }
+
+func TestUpsertProposedSkillsKeepsVerdictAndCounts(t *testing.T) {
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	if err := store.UpsertProposedSkills([]storage.SkillProposal{
+		{Key: "k", Title: "T", Body: "B", Succeeded: 2, Corrected: 1, Verdict: "keep", VerdictReason: "seen in 3 sessions"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// A later pass that did not verify the row updates counts, not the verdict.
+	if err := store.UpsertProposedSkills([]storage.SkillProposal{{Key: "k", Title: "T", Body: "B", Succeeded: 5}}); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := store.SkillProposal("k")
+	if err != nil || !ok {
+		t.Fatalf("got ok=%v err=%v", ok, err)
+	}
+	if got.Succeeded != 5 || got.Corrected != 0 || got.Verdict != "keep" || got.VerdictReason != "seen in 3 sessions" {
+		t.Fatalf("got = %+v", got)
+	}
+	if err := store.UpsertProposedSkills([]storage.SkillProposal{{Key: "k", Title: "T2", Body: "B2", Verdict: "edit", VerdictReason: "trimmed"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, _ = store.SkillProposal("k"); got.Verdict != "edit" || got.VerdictReason != "trimmed" {
+		t.Fatalf("got = %+v", got)
+	}
+}

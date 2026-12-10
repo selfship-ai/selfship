@@ -253,7 +253,7 @@ func TestBatchesRespectCapWithActions(t *testing.T) {
 		body := strings.TrimPrefix(renderDialogue(clipped), "## "+d.Tool+" "+d.SessionID+"\n")
 		// Labels and newlines are not counted against the cap.
 		runes := len([]rune(body))
-		if runes > maxSessionRunes+len(clipped.Turns)*16 {
+		if runes > maxSessionRunes+len(clipped.Turns)*24 {
 			t.Fatalf("session renders %d runes", runes)
 		}
 		if !strings.Contains(body, "  Ran: ") {

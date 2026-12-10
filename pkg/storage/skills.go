@@ -9,14 +9,22 @@ import (
 
 // SkillProposal is a skill a person can edit, accept, or ignore.
 type SkillProposal struct {
-	Key       string
-	Title     string
-	Body      string
-	Evidence  string
-	Status    string
-	Edited    bool
-	CreatedAt string
-	UpdatedAt string
+	Key      string
+	Title    string
+	Body     string
+	Evidence string
+	Status   string
+	Edited   bool
+	// Succeeded and Corrected count the steps of the cited sessions that the
+	// person approved or corrected, as of the last pass that wrote the row.
+	Succeeded int
+	Corrected int
+	// Verdict is keep or edit when the proposal was checked against its
+	// sessions; VerdictReason says why. Both are empty for older rows.
+	Verdict       string
+	VerdictReason string
+	CreatedAt     string
+	UpdatedAt     string
 }
 
 // SkillRun is the single scheduler row.
@@ -207,7 +215,7 @@ func (s *Store) SaveSkillRun(run SkillRun, seenSeq int64) error {
 
 func (s *Store) ListSkillProposals() ([]SkillProposal, error) {
 	rows, err := s.db.Query(`
-		SELECT key, title, body, evidence, status, edited, created_at, updated_at
+		SELECT key, title, body, evidence, status, edited, succeeded_steps, corrected_steps, verdict, verdict_reason, created_at, updated_at
 		FROM skill_proposals
 		ORDER BY CASE status WHEN 'proposed' THEN 0 WHEN 'accepted' THEN 1 ELSE 2 END, updated_at DESC, key
 	`)
@@ -219,7 +227,7 @@ func (s *Store) ListSkillProposals() ([]SkillProposal, error) {
 	for rows.Next() {
 		var p SkillProposal
 		var edited int
-		if err := rows.Scan(&p.Key, &p.Title, &p.Body, &p.Evidence, &p.Status, &edited, &p.CreatedAt, &p.UpdatedAt); err != nil {
+		if err := rows.Scan(&p.Key, &p.Title, &p.Body, &p.Evidence, &p.Status, &edited, &p.Succeeded, &p.Corrected, &p.Verdict, &p.VerdictReason, &p.CreatedAt, &p.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("storage: scan skill proposal: %w", err)
 		}
 		p.Edited = edited != 0
@@ -232,9 +240,9 @@ func (s *Store) SkillProposal(key string) (SkillProposal, bool, error) {
 	var p SkillProposal
 	var edited int
 	err := s.db.QueryRow(`
-		SELECT key, title, body, evidence, status, edited, created_at, updated_at
+		SELECT key, title, body, evidence, status, edited, succeeded_steps, corrected_steps, verdict, verdict_reason, created_at, updated_at
 		FROM skill_proposals WHERE key = ?
-	`, key).Scan(&p.Key, &p.Title, &p.Body, &p.Evidence, &p.Status, &edited, &p.CreatedAt, &p.UpdatedAt)
+	`, key).Scan(&p.Key, &p.Title, &p.Body, &p.Evidence, &p.Status, &edited, &p.Succeeded, &p.Corrected, &p.Verdict, &p.VerdictReason, &p.CreatedAt, &p.UpdatedAt)
 	if err == sql.ErrNoRows {
 		return SkillProposal{}, false, nil
 	}
@@ -246,7 +254,8 @@ func (s *Store) SkillProposal(key string) (SkillProposal, bool, error) {
 }
 
 // UpsertProposedSkills writes model output. A row the person has accepted,
-// ignored, or edited is left as it is.
+// ignored, or edited is left as it is. An empty Verdict keeps the stored
+// verdict and reason.
 func (s *Store) UpsertProposedSkills(items []SkillProposal) error {
 	now := time.Now().UTC().Format(time.RFC3339)
 	tx, err := s.db.Begin()
@@ -257,9 +266,13 @@ func (s *Store) UpsertProposedSkills(items []SkillProposal) error {
 	for _, item := range items {
 		res, err := tx.Exec(`
 			UPDATE skill_proposals
-			SET title = ?, body = ?, evidence = ?, updated_at = ?
+			SET title = ?, body = ?, evidence = ?, succeeded_steps = ?, corrected_steps = ?,
+			    verdict = CASE WHEN ? != '' THEN ? ELSE verdict END,
+			    verdict_reason = CASE WHEN ? != '' THEN ? ELSE verdict_reason END,
+			    updated_at = ?
 			WHERE key = ? AND status = 'proposed' AND edited = 0
-		`, item.Title, item.Body, item.Evidence, now, item.Key)
+		`, item.Title, item.Body, item.Evidence, item.Succeeded, item.Corrected,
+			item.Verdict, item.Verdict, item.Verdict, item.VerdictReason, now, item.Key)
 		if err != nil {
 			return fmt.Errorf("storage: update skill %s: %w", item.Key, err)
 		}
@@ -275,9 +288,11 @@ func (s *Store) UpsertProposedSkills(items []SkillProposal) error {
 			continue
 		}
 		if _, err := tx.Exec(`
-			INSERT INTO skill_proposals (key, title, body, evidence, status, edited, created_at, updated_at)
-			VALUES (?, ?, ?, ?, 'proposed', 0, ?, ?)
-		`, item.Key, item.Title, item.Body, item.Evidence, now, now); err != nil {
+			INSERT INTO skill_proposals (key, title, body, evidence, status, edited, succeeded_steps, corrected_steps,
+			                             verdict, verdict_reason, created_at, updated_at)
+			VALUES (?, ?, ?, ?, 'proposed', 0, ?, ?, ?, ?, ?, ?)
+		`, item.Key, item.Title, item.Body, item.Evidence, item.Succeeded, item.Corrected,
+			item.Verdict, item.VerdictReason, now, now); err != nil {
 			return fmt.Errorf("storage: insert skill %s: %w", item.Key, err)
 		}
 	}
