@@ -227,7 +227,11 @@ func pathsOf(args map[string]any, input string) []string {
 		}
 	}
 	// apply_patch and multi-file patches name files inside the patch text.
+	// Cut-short JSON still has its newlines escaped.
 	text := input
+	if args == nil {
+		text = strings.ReplaceAll(input, `\n`, "\n")
+	}
 	for _, key := range []string{"input", "patch"} {
 		if s, ok := args[key].(string); ok {
 			text = s
@@ -240,9 +244,21 @@ func pathsOf(args map[string]any, input string) []string {
 	return out
 }
 
+// looseFields match "key":"value" for every key NormalizeCall reads.
+var looseFields = func() map[string]*regexp.Regexp {
+	out := map[string]*regexp.Regexp{}
+	for _, key := range append([]string{"command", "cmd"}, pathKeys...) {
+		out[key] = regexp.MustCompile(`"` + regexp.QuoteMeta(key) + `"\s*:\s*"((?:[^"\\]|\\.)*)"`)
+	}
+	return out
+}()
+
 // looseField reads "key":"value" from JSON that was cut short.
 func looseField(input, key string) string {
-	re := regexp.MustCompile(`"` + regexp.QuoteMeta(key) + `"\s*:\s*"((?:[^"\\]|\\.)*)"`)
+	re, ok := looseFields[key]
+	if !ok {
+		return ""
+	}
 	m := re.FindStringSubmatch(input)
 	if m == nil {
 		return ""
@@ -418,8 +434,31 @@ func splitSegments(cmd string) []string {
 	}
 	runes := []rune(cmd)
 	var heredocs []string // delimiters whose bodies start after this line
+	depth := 0            // open $( substitutions, whose separators do not split
 	for i := 0; i < len(runes); i++ {
 		r := runes[i]
+		if quote != '\'' && !escaped {
+			if r == '$' && i+1 < len(runes) && runes[i+1] == '(' {
+				depth++
+				cur.WriteString("$(")
+				i++
+				continue
+			}
+			if r == ')' && depth > 0 {
+				depth--
+				cur.WriteRune(r)
+				continue
+			}
+		}
+		if depth > 0 {
+			if r == '\\' {
+				escaped = !escaped
+			} else {
+				escaped = false
+			}
+			cur.WriteRune(r)
+			continue
+		}
 		if r == '\n' && quote == 0 && !escaped && len(heredocs) > 0 {
 			flush()
 			i = skipHeredocs(runes, i+1, heredocs) - 1
