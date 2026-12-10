@@ -35,6 +35,8 @@ type skillCardView struct {
 	Evidence string
 	// Outcomes says how the steps in the cited sessions went, or is empty.
 	Outcomes string
+	// Checked is the verifier's reason, or empty for an unchecked proposal.
+	Checked string
 }
 
 func (s *Server) handleSkills(w http.ResponseWriter, r *http.Request) {
@@ -84,7 +86,8 @@ func (s *Server) loadSkillsPage() (skillsPage, error) {
 	page.LastResult = lastSkillResult(run, page.Notice)
 	for _, row := range rows {
 		card := skillCardView{Key: row.Key, Title: row.Title, Body: row.Body, Evidence: row.Evidence,
-			Outcomes: skillOutcomes(row.Succeeded, row.Corrected)}
+			Outcomes: skillOutcomes(row.Succeeded, row.Corrected),
+			Checked:  skillChecked(row.Verdict, row.VerdictReason)}
 		switch row.Status {
 		case skills.StatusAccepted:
 			page.Accepted = append(page.Accepted, card)
@@ -95,6 +98,24 @@ func (s *Server) loadSkillsPage() (skillsPage, error) {
 		}
 	}
 	return page, nil
+}
+
+// skillChecked is the card line for the verifier's verdict.
+func skillChecked(verdict, reason string) string {
+	reason = strings.TrimSpace(reason)
+	switch verdict {
+	case skills.VerdictEdit:
+		if reason == "" {
+			return "Corrected after checking against its sessions."
+		}
+		return "Corrected after checking against its sessions: " + reason
+	case skills.VerdictKeep:
+		if reason == "" {
+			return "Checked against its sessions."
+		}
+		return "Checked against its sessions: " + reason
+	}
+	return ""
 }
 
 // skillOutcomes is the card line for step outcomes in the cited sessions.
