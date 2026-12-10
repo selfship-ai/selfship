@@ -414,6 +414,9 @@ ALTER TABLE skill_runs ADD COLUMN request_seq INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE skill_runs ADD COLUMN started_at TEXT NOT NULL DEFAULT '';
 ALTER TABLE skill_runs ADD COLUMN finished_at TEXT NOT NULL DEFAULT '';
 `},
+	{13, "skill_judged_version", `
+ALTER TABLE skill_runs ADD COLUMN judged_version TEXT NOT NULL DEFAULT '';
+`},
 }
 
 func (s *Store) migrate() error {

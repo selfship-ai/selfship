@@ -102,6 +102,50 @@ func (s *Store) MarkSkillRunStarted(at time.Time) error {
 	return nil
 }
 
+// SkillsJudgedVersion is the discovery prompt version that last reviewed the
+// open proposals. Empty means they have never been reviewed.
+func (s *Store) SkillsJudgedVersion() (string, error) {
+	var v string
+	if err := s.db.QueryRow(`SELECT judged_version FROM skill_runs WHERE id = 1`).Scan(&v); err != nil {
+		return "", fmt.Errorf("storage: skill judged version: %w", err)
+	}
+	return v, nil
+}
+
+// SetSkillsJudgedVersion records that the open proposals were reviewed by version.
+func (s *Store) SetSkillsJudgedVersion(version string) error {
+	if _, err := s.db.Exec(`UPDATE skill_runs SET judged_version = ? WHERE id = 1`, version); err != nil {
+		return fmt.Errorf("storage: set skill judged version: %w", err)
+	}
+	return nil
+}
+
+// DeleteOpenSkills removes proposals the person has not accepted, ignored, or
+// edited. Keys that are decided or edited are left alone.
+func (s *Store) DeleteOpenSkills(keys []string) (int, error) {
+	if len(keys) == 0 {
+		return 0, nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, fmt.Errorf("storage: begin skill delete: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	n := 0
+	for _, key := range keys {
+		res, err := tx.Exec(`DELETE FROM skill_proposals WHERE key = ? AND status = 'proposed' AND edited = 0`, key)
+		if err != nil {
+			return 0, fmt.Errorf("storage: delete skill %s: %w", key, err)
+		}
+		c, _ := res.RowsAffected()
+		n += int(c)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("storage: commit skill delete: %w", err)
+	}
+	return n, nil
+}
+
 // RequestSkillDiscovery asks the daemon to look at chats on its next pass.
 func (s *Store) RequestSkillDiscovery() error {
 	_, err := s.db.Exec(`

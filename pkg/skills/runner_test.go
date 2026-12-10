@@ -33,12 +33,14 @@ func TestWakeDoesNotBlock(t *testing.T) {
 
 func TestPassWritesSpokenProposal(t *testing.T) {
 	store := openStore(t)
-	seedChat(t, store, "cursor", "one", []storage.Message{
-		{SourceMessageID: "u", Seq: 1, Role: "user", Kind: "user_text", Text: "commit and push", Source: "t"},
-		{SourceMessageID: "th", Seq: 2, Role: "assistant", Kind: "thinking", Text: "hidden", Source: "t"},
-		{SourceMessageID: "tool", Seq: 3, Role: "assistant", Kind: "tool_call", Text: "git status", Source: "t"},
-		{SourceMessageID: "a", Seq: 4, Role: "assistant", Kind: "assistant_text", Text: "committed", Source: "t"},
-	})
+	for _, id := range []string{"one", "two", "three"} {
+		seedChat(t, store, "cursor", id, []storage.Message{
+			{SourceMessageID: "u", Seq: 1, Role: "user", Kind: "user_text", Text: "commit and push", Source: "t"},
+			{SourceMessageID: "th", Seq: 2, Role: "assistant", Kind: "thinking", Text: "hidden", Source: "t"},
+			{SourceMessageID: "tool", Seq: 3, Role: "assistant", Kind: "tool_call", Text: "git status", Source: "t"},
+			{SourceMessageID: "a", Seq: 4, Role: "assistant", Kind: "assistant_text", Text: "committed", Source: "t"},
+		})
+	}
 	if err := store.RequestSkillDiscovery(); err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +48,10 @@ func TestPassWritesSpokenProposal(t *testing.T) {
 	model := &inference.Stub{ChatFn: func(_ context.Context, req inference.ChatRequest) (inference.ChatResponse, error) {
 		user = req.User
 		return inference.ChatResponse{Content: `{
-			"skills":[{"key":"commit-push","title":"Commit and push","body":"When the work is finished, commit it and push.","evidence":"The person asks for this at the end of a change."}]
+			"skills":[
+				{"key":"commit-push","title":"Commit and push","body":"When the work is finished, commit it and push.","evidence":"The person asks for this at the end of a change.","sessions":["cursor one","cursor two","cursor three"]},
+				{"key":"thin","title":"Seen twice","body":"Only two sessions.","evidence":"twice","sessions":["cursor one","cursor two","cursor nowhere"]}
+			]
 		}`}, nil
 	}}
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -85,10 +90,12 @@ func TestPassWritesSpokenProposal(t *testing.T) {
 
 func TestRunOnceLogsCompletedPass(t *testing.T) {
 	store := openStore(t)
-	seedChat(t, store, "cursor", "one", []storage.Message{
-		{SourceMessageID: "u", Seq: 1, Role: "user", Kind: "user_text", Text: "commit and push", Source: "t"},
-		{SourceMessageID: "a", Seq: 2, Role: "assistant", Kind: "assistant_text", Text: "committed", Source: "t"},
-	})
+	for _, id := range []string{"one", "two", "three"} {
+		seedChat(t, store, "cursor", id, []storage.Message{
+			{SourceMessageID: "u", Seq: 1, Role: "user", Kind: "user_text", Text: "commit and push", Source: "t"},
+			{SourceMessageID: "a", Seq: 2, Role: "assistant", Kind: "assistant_text", Text: "committed", Source: "t"},
+		})
+	}
 	if err := store.UpsertProposedSkills([]storage.SkillProposal{
 		{Key: "commit-push", Title: "Commit", Body: "old", Status: StatusProposed},
 	}); err != nil {
@@ -99,8 +106,8 @@ func TestRunOnceLogsCompletedPass(t *testing.T) {
 	}
 	model := &inference.Stub{ChatFn: func(context.Context, inference.ChatRequest) (inference.ChatResponse, error) {
 		return inference.ChatResponse{Content: `{"skills":[
-			{"key":"commit-push","title":"Commit and push","body":"Commit it and push.","evidence":"Asked at the end."},
-			{"key":"run-tests","title":"Run tests","body":"Run the tests first.","evidence":"Asked before commits."}
+			{"key":"commit-push","title":"Commit and push","body":"Commit it and push.","evidence":"Asked at the end.","sessions":["cursor one","cursor two","cursor three"]},
+			{"key":"run-tests","title":"Run tests","body":"Run the tests first.","evidence":"Asked before commits.","sessions":["cursor one","cursor two","cursor three"]}
 		]}`}, nil
 	}}
 	var buf strings.Builder
@@ -108,7 +115,7 @@ func TestRunOnceLogsCompletedPass(t *testing.T) {
 	runOnce(context.Background(), store, model, logger, time.Now())
 	out := buf.String()
 	for _, want := range []string{
-		`msg="skill discovery complete"`, "status=ok", "mode=full", "sessions=1", "created=1", "updated=1", "duration=",
+		`msg="skill discovery complete"`, "status=ok", "mode=full", "sessions=3", "created=1", "updated=1", "duration=",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("log missing %q: %s", want, out)
@@ -274,6 +281,9 @@ func TestPassRecordsMissingCredential(t *testing.T) {
 
 func openStore(t *testing.T) *storage.Store {
 	t.Helper()
+	prev := installed
+	installed = func() []InstalledSkill { return nil }
+	t.Cleanup(func() { installed = prev })
 	store, err := storage.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
