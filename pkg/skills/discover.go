@@ -91,6 +91,10 @@ type Proposal struct {
 	// the person approved or corrected.
 	Succeeded int `json:"succeeded,omitempty"`
 	Corrected int `json:"corrected,omitempty"`
+	// Verdict is keep or edit when Verify checked the proposal against its
+	// sessions, and VerdictReason is the verifier's one-line reason.
+	Verdict       string `json:"verdict,omitempty"`
+	VerdictReason string `json:"verdict_reason,omitempty"`
 }
 
 // Input is one discovery call.
@@ -439,12 +443,16 @@ func complete(ctx context.Context, model inference.Client, user string) (string,
 }
 
 func completeWith(ctx context.Context, model inference.Client, system, user string) (string, error) {
+	return completeVersion(ctx, model, system, user, promptVersion)
+}
+
+func completeVersion(ctx context.Context, model inference.Client, system, user, version string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	resp, err := model.ChatJSON(ctx, inference.ChatRequest{
 		System:        system,
 		User:          user,
-		PromptVersion: promptVersion,
+		PromptVersion: version,
 		MaxTokens:     8192,
 		Temperature:   0.2,
 	})

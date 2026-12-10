@@ -2,6 +2,7 @@ package skills
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -45,7 +46,7 @@ func TestPassWritesSpokenProposal(t *testing.T) {
 		t.Fatal(err)
 	}
 	var user string
-	model := &inference.Stub{ChatFn: func(_ context.Context, req inference.ChatRequest) (inference.ChatResponse, error) {
+	model := &inference.Stub{ChatFn: keepAll(func(_ context.Context, req inference.ChatRequest) (inference.ChatResponse, error) {
 		user = req.User
 		return inference.ChatResponse{Content: `{
 			"skills":[
@@ -53,7 +54,7 @@ func TestPassWritesSpokenProposal(t *testing.T) {
 				{"key":"thin","title":"Seen twice","body":"Only two sessions.\n## Verification\nCheck it.","evidence":"twice","sessions":["cursor one","cursor two","cursor nowhere"]}
 			]
 		}`}, nil
-	}}
+	})}
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
 	if err := Pass(context.Background(), store, model, now); err != nil {
 		t.Fatal(err)
@@ -104,12 +105,12 @@ func TestRunOnceLogsCompletedPass(t *testing.T) {
 	if err := store.RequestSkillDiscovery(); err != nil {
 		t.Fatal(err)
 	}
-	model := &inference.Stub{ChatFn: func(context.Context, inference.ChatRequest) (inference.ChatResponse, error) {
+	model := &inference.Stub{ChatFn: keepAll(func(context.Context, inference.ChatRequest) (inference.ChatResponse, error) {
 		return inference.ChatResponse{Content: `{"skills":[
 			{"key":"commit-push","title":"Commit and push","body":"Commit it and push.\n## Verification\nCheck it.","evidence":"Asked at the end.","sessions":["cursor one","cursor two","cursor three"]},
 			{"key":"run-tests","title":"Run tests","body":"Run the tests first.\n## Verification\nCheck it.","evidence":"Asked before commits.","sessions":["cursor one","cursor two","cursor three"]}
 		]}`}, nil
-	}}
+	})}
 	var buf strings.Builder
 	logger := slog.New(slog.NewTextHandler(&buf, nil))
 	runOnce(context.Background(), store, model, logger, time.Now())
@@ -369,5 +370,63 @@ func TestPassSendsAgentActions(t *testing.T) {
 	}
 	if !strings.Contains(user, "  Ran: supabase db diff -f x ▸ supabase db push (1 failed)\n") {
 		t.Fatalf("actions missing from prompt:\n%s", user)
+	}
+}
+
+type chatFn = func(context.Context, inference.ChatRequest) (inference.ChatResponse, error)
+
+// keepAll answers verification calls with keep and every cited session, and
+// sends every other call to fn.
+func keepAll(fn chatFn) chatFn {
+	return func(ctx context.Context, req inference.ChatRequest) (inference.ChatResponse, error) {
+		if req.System != verifySystem {
+			return fn(ctx, req)
+		}
+		var refs []string
+		for _, line := range strings.Split(req.User, "\n") {
+			if rest, ok := strings.CutPrefix(line, "sessions: "); ok {
+				refs = strings.Split(rest, ", ")
+				break
+			}
+		}
+		b, _ := json.Marshal(map[string]any{"verdict": "keep", "reason": "Every cited session shows it.", "sessions": refs})
+		return inference.ChatResponse{Content: string(b)}, nil
+	}
+}
+
+func TestPassStoresOnlyVerifiedProposals(t *testing.T) {
+	store := openStore(t)
+	for _, id := range []string{"one", "two", "three"} {
+		seedChat(t, store, "cursor", id, []storage.Message{
+			{SourceMessageID: "u", Seq: 1, Role: "user", Kind: "user_text", Text: "rotate the key", Source: "t"},
+			{SourceMessageID: "a", Seq: 2, Role: "assistant", Kind: "assistant_text", Text: "rotated", Source: "t"},
+		})
+	}
+	if err := store.RequestSkillDiscovery(); err != nil {
+		t.Fatal(err)
+	}
+	model := &inference.Stub{ChatFn: func(_ context.Context, req inference.ChatRequest) (inference.ChatResponse, error) {
+		if req.System == verifySystem {
+			if strings.Contains(req.User, "title: Refuted") {
+				return inference.ChatResponse{Content: `{"verdict":"drop","reason":"Different jobs."}`}, nil
+			}
+			return inference.ChatResponse{Content: `{"verdict":"keep","reason":"All three rotate it.","sessions":["cursor one","cursor two","cursor three"]}`}, nil
+		}
+		return inference.ChatResponse{Content: `{"skills":[
+			{"key":"rotate","title":"Rotate the key","body":"b\n## Verification\nc","evidence":"e","sessions":["cursor one","cursor two","cursor three"]},
+			{"key":"refuted","title":"Refuted","body":"b\n## Verification\nc","evidence":"e","sessions":["cursor one","cursor two","cursor three"]}
+		]}`}, nil
+	}}
+	var logs strings.Builder
+	runOnce(context.Background(), store, model, slog.New(slog.NewTextHandler(&logs, nil)), time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC))
+	got, err := store.ListSkillProposals()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Key != "rotate" || got[0].Verdict != VerdictKeep || got[0].VerdictReason != "All three rotate it." {
+		t.Fatalf("proposals = %+v", got)
+	}
+	if !strings.Contains(logs.String(), `msg="skill verification complete" checked=2 kept=1 edited=0 dropped=1`) {
+		t.Fatalf("logs = %s", logs.String())
 	}
 }

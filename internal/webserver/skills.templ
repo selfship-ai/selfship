@@ -74,9 +74,17 @@ templ skillCard(skill skillCardView, proposed bool) {
 					if skill.Outcomes != "" {
 						<p class="skill-outcomes">{ skill.Outcomes }</p>
 					}
+					if skill.Checked != "" {
+						<p class="skill-outcomes">{ skill.Checked }</p>
+					}
 				</div>
-			} else if skill.Outcomes != "" {
-				<p class="skill-outcomes">{ skill.Outcomes }</p>
+			} else {
+				if skill.Outcomes != "" {
+					<p class="skill-outcomes">{ skill.Outcomes }</p>
+				}
+				if skill.Checked != "" {
+					<p class="skill-outcomes">{ skill.Checked }</p>
+				}
 			}
 		</div>
 		<footer class="skill-card-actions">

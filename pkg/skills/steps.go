@@ -359,6 +359,11 @@ func writeSequences(b *strings.Builder, seqs []Sequence) {
 // the rest fill the room left, in order. Kept steps stay in session order,
 // carry their outcome, and note how many steps before them were left out.
 func clipDialogue(d Dialogue) Dialogue {
+	return clipDialogueTo(d, maxSessionRunes)
+}
+
+// clipDialogueTo is clipDialogue with a different limit.
+func clipDialogueTo(d Dialogue, limit int) Dialogue {
 	steps := Steps(d)
 	var order []int
 	first := map[int]bool{}
@@ -381,10 +386,10 @@ func clipDialogue(d Dialogue) Dialogue {
 	kept := map[int][]Turn{}
 	used := 0
 	for _, i := range order {
-		if used >= maxSessionRunes {
+		if used >= limit {
 			break
 		}
-		turns, n := clipStep(steps[i], maxSessionRunes-used)
+		turns, n := clipStep(steps[i], limit-used)
 		if len(turns) == 0 {
 			continue
 		}
