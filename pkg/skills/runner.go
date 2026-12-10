@@ -55,17 +55,45 @@ func runOnce(ctx context.Context, store *storage.Store, model inference.Client, 
 		return
 	}
 	defer runMu.Unlock()
-	if err := Pass(ctx, store, model, now); err != nil &&
-		!errors.Is(err, context.Canceled) && !errors.Is(err, ErrModelUnconfigured) {
-		logger.Warn("skill discovery", "error", err)
+	rep, err := pass(ctx, store, model, now)
+	if err != nil {
+		if !errors.Is(err, context.Canceled) && !errors.Is(err, ErrModelUnconfigured) {
+			logger.Warn("skill discovery", "error", err)
+		}
+		return
 	}
+	if rep.ran {
+		logger.Info("skill discovery complete",
+			"status", rep.status,
+			"mode", rep.mode,
+			"sessions", rep.sessions,
+			"created", rep.created,
+			"updated", rep.updated,
+			"duration", clock().Sub(now).Round(time.Millisecond).String())
+	}
+}
+
+// report says what one pass did, for the log.
+type report struct {
+	ran      bool
+	status   string // "ok" or "partial"
+	mode     string // "full" or "incremental"
+	sessions int    // sessions sent to the model
+	created  int
+	updated  int
 }
 
 // Pass runs one discovery check when one is due.
 func Pass(ctx context.Context, store *storage.Store, model inference.Client, now time.Time) error {
+	_, err := pass(ctx, store, model, now)
+	return err
+}
+
+func pass(ctx context.Context, store *storage.Store, model inference.Client, now time.Time) (report, error) {
+	var rep report
 	run, err := store.SkillRun()
 	if err != nil {
-		return err
+		return rep, err
 	}
 	if !ShouldRun(now, State{
 		Requested:   run.Requested,
@@ -73,19 +101,19 @@ func Pass(ctx context.Context, store *storage.Store, model inference.Client, now
 		NextAttempt: run.NextAttempt,
 		Armed:       run.Armed,
 	}) {
-		return nil
+		return rep, nil
 	}
 	seenSeq := run.RequestSeq
 	if model == nil || !model.Available() {
 		if reason := blockedReason(model); reason != "" {
-			return fail(store, run, seenSeq, now, errors.New(reason))
+			return rep, fail(store, run, seenSeq, now, errors.New(reason))
 		}
-		return ErrModelUnconfigured
+		return rep, ErrModelUnconfigured
 	}
 	if run.SnapshotID == 0 {
 		snap, err := store.MessageSnapshot()
 		if err != nil {
-			return err
+			return rep, err
 		}
 		run.SnapshotID = snap
 		if run.Cursor == 0 {
@@ -103,19 +131,20 @@ func Pass(ctx context.Context, store *storage.Store, model inference.Client, now
 		Limit:        sessionPage,
 	})
 	if err != nil {
-		return fail(store, run, seenSeq, now, err)
+		return rep, fail(store, run, seenSeq, now, err)
 	}
 	dialogues := groupStored(page.Rows)
+	rep.mode = run.Mode
 	if len(dialogues) == 0 {
-		return finish(store, run, seenSeq, now)
+		return finished(rep, finish(store, run, seenSeq, now))
 	}
 	taken, rest := TakeBatches(dialogues, maxBatches)
 	existing, err := storedProposals(store)
 	if err != nil {
-		return fail(store, run, seenSeq, now, err)
+		return rep, fail(store, run, seenSeq, now, err)
 	}
 	if err := store.MarkSkillRunStarted(clock()); err != nil {
-		return fail(store, run, seenSeq, now, err)
+		return rep, fail(store, run, seenSeq, now, err)
 	}
 	found, err := Discover(ctx, model, Input{
 		Dialogues: taken,
@@ -124,13 +153,15 @@ func Pass(ctx context.Context, store *storage.Store, model inference.Client, now
 	})
 	if err != nil {
 		if errors.Is(err, ErrModelUnconfigured) {
-			return err
+			return rep, err
 		}
-		return fail(store, run, seenSeq, now, err)
+		return rep, fail(store, run, seenSeq, now, err)
 	}
 	if err := store.UpsertProposedSkills(toStored(found.Upserts)); err != nil {
-		return fail(store, run, seenSeq, now, err)
+		return rep, fail(store, run, seenSeq, now, err)
 	}
+	rep.sessions = len(taken)
+	rep.created, rep.updated = countUpserts(existing, found.Upserts)
 	if len(taken) > 0 && (len(rest) > 0 || page.Sessions >= sessionPage) {
 		last := taken[len(taken)-1]
 		run.ResumeTool = last.Tool
@@ -140,9 +171,40 @@ func Pass(ctx context.Context, store *storage.Store, model inference.Client, now
 		run.Status = "partial"
 		run.Error = ""
 		run.FinishedAt = clock().UTC()
-		return store.SaveSkillRun(run, seenSeq)
+		rep.status = run.Status
+		if err := store.SaveSkillRun(run, seenSeq); err != nil {
+			return rep, err
+		}
+		rep.ran = true
+		return rep, nil
 	}
-	return finish(store, run, seenSeq, now)
+	return finished(rep, finish(store, run, seenSeq, now))
+}
+
+// finished marks rep as a completed "ok" pass when finish saved the run.
+func finished(rep report, err error) (report, error) {
+	if err != nil {
+		return rep, err
+	}
+	rep.ran = true
+	rep.status = "ok"
+	return rep, nil
+}
+
+// countUpserts splits upserts into new keys and keys that already existed.
+func countUpserts(existing, upserts []Proposal) (created, updated int) {
+	known := make(map[string]bool, len(existing))
+	for _, p := range existing {
+		known[p.Key] = true
+	}
+	for _, p := range upserts {
+		if known[p.Key] {
+			updated++
+		} else {
+			created++
+		}
+	}
+	return created, updated
 }
 
 func finish(store *storage.Store, run storage.SkillRun, seenSeq int64, now time.Time) error {

@@ -83,6 +83,45 @@ func TestPassWritesSpokenProposal(t *testing.T) {
 	}
 }
 
+func TestRunOnceLogsCompletedPass(t *testing.T) {
+	store := openStore(t)
+	seedChat(t, store, "cursor", "one", []storage.Message{
+		{SourceMessageID: "u", Seq: 1, Role: "user", Kind: "user_text", Text: "commit and push", Source: "t"},
+		{SourceMessageID: "a", Seq: 2, Role: "assistant", Kind: "assistant_text", Text: "committed", Source: "t"},
+	})
+	if err := store.UpsertProposedSkills([]storage.SkillProposal{
+		{Key: "commit-push", Title: "Commit", Body: "old", Status: StatusProposed},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RequestSkillDiscovery(); err != nil {
+		t.Fatal(err)
+	}
+	model := &inference.Stub{ChatFn: func(context.Context, inference.ChatRequest) (inference.ChatResponse, error) {
+		return inference.ChatResponse{Content: `{"skills":[
+			{"key":"commit-push","title":"Commit and push","body":"Commit it and push.","evidence":"Asked at the end."},
+			{"key":"run-tests","title":"Run tests","body":"Run the tests first.","evidence":"Asked before commits."}
+		]}`}, nil
+	}}
+	var buf strings.Builder
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+	runOnce(context.Background(), store, model, logger, time.Now())
+	out := buf.String()
+	for _, want := range []string{
+		`msg="skill discovery complete"`, "status=ok", "mode=full", "sessions=1", "created=1", "updated=1", "duration=",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("log missing %q: %s", want, out)
+		}
+	}
+
+	buf.Reset()
+	runOnce(context.Background(), store, model, logger, time.Now())
+	if buf.Len() != 0 {
+		t.Fatalf("a pass that was not due logged: %s", buf.String())
+	}
+}
+
 func TestPassKeepsRequestThatArrivesDuringTheCall(t *testing.T) {
 	store := openStore(t)
 	seedChat(t, store, "cursor", "one", []storage.Message{
