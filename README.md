@@ -60,10 +60,31 @@ Set `SELFSHIP_TOKEN` if you want that secret required on both local ports. Leave
 A session that runs on another machine, such as a cloud VM, can post its chat to this daemon. The transcript stays on that machine, so `selfship-bridge --cloud` reads it there and sends the messages to `POST /api/v1/ingest`.
 
 1. On this machine, run `selfship ingest-key`. It prints a key and saves it in `~/.selfship/sship-oss/ingest_key`. The endpoint is off until a key exists. `selfship ingest-key --rotate` replaces it.
-2. Give the cloud machine an HTTPS address that reaches `127.0.0.1:45117`, for example with a tunnel.
+2. Give the cloud machine an HTTPS address that reaches `127.0.0.1:45117`, for example with a tunnel. [Tailscale](#tailscale) below does this with one script.
 3. On the cloud machine, install `selfship-bridge` and set the agent's hook command to `selfship-bridge --cloud claude_code` (or the agent's tool name), with `APTSY_INGEST_URL=https://<that address>` and `APTSY_INGEST_KEY=<the key>`.
 
 The key is the only check on `/api/v1/ingest`. Anyone who has it can add chats here. A tunnel makes every request look like it came from this machine, so a tunnel that forwards every path also exposes the local UI (your chats and settings). Forward only `/api/v1/ingest`. If this machine is offline, the bridge saves the hook on the cloud machine and that chat arrives only if the bridge runs there again. `selfship sync --rebuild` keeps these chats as they are.
+
+#### Tailscale
+
+`scripts/tailscale-ingest.sh` publishes the ingest endpoint with Tailscale Funnel on macOS or Linux. Funnel is free on every Tailscale plan and gives this machine a stable address such as `https://<machine>.<tailnet>.ts.net`. Run it from a checkout, or download it:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/selfship-ai/selfship/main/scripts/tailscale-ingest.sh
+bash tailscale-ingest.sh
+```
+
+The script:
+
+1. Installs Tailscale if it is missing (Homebrew on macOS, Tailscale's installer on Linux), or updates it. The Mac app updates itself, so the script leaves it alone.
+2. Uses the account already signed in on this machine. If Tailscale is stopped, it connects. If no account is signed in, `tailscale up` prints a login link.
+3. Publishes only `/api/v1/ingest`, forwarded to `127.0.0.1:45117`. If Funnel is not enabled on your tailnet yet, Tailscale prints a link to enable it, and the script waits. Enabling it changes the tailnet policy, so it may need a tailnet admin.
+4. Runs `selfship ingest-key`, then checks the public address: a POST to `/api/v1/ingest` without the key must get 401, and `/` must not show the Selfship UI.
+5. Prints `APTSY_INGEST_URL` and `APTSY_INGEST_KEY` for the cloud machine.
+
+The Funnel rule survives restarts. Everything except `/api/v1/ingest` answers 404, so a 404 on `/` is expected. This machine must be awake, connected to Tailscale, and running Selfship for chats to arrive. The cloud machine does not need Tailscale, only outbound HTTPS to `*.ts.net`. Set `APTSY_INGEST_URL` to the address with no path; the bridge adds `/api/v1/ingest`.
+
+To stop publishing, run `bash tailscale-ingest.sh --off`. Do not use `tailscale funnel --https=443 off`: it removes every Funnel rule on port 443, not just Selfship's. Set `SELFSHIP_FUNNEL_PORT` to `8443` or `10000` to use another port, or `SELFSHIP_SKIP_UPDATE=1` to skip updating Tailscale.
 
 Selfship's own model calls use the agent runtime you choose during `selfship init`, or later in the local UI at `http://127.0.0.1:45117/settings`. That choice is stored under `evaluation:` in `~/.selfship/sship-oss/config.yml`. Ready runtimes are prompted through the Agent Client Protocol when their command speaks it, and the model you pick is applied after the session opens. Claude Code and Codex use their own commands when an ACP adapter is not installed. Otherwise you set an OpenAI-compatible base URL and model; the API key goes in `~/.selfship/sship-oss/evaluation_api_key`, not in the yaml. Selfship does not read `OPENAI_API_KEY`. Chats are recorded whether or not a runtime is chosen.
 
