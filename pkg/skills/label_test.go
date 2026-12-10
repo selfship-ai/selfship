@@ -3,6 +3,7 @@ package skills
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -115,5 +116,44 @@ func TestTranscriptKeepsLastMessageAndDropsOldest(t *testing.T) {
 	}
 	if !strings.HasSuffix(out, "[Person (last message, the one to label)]\nno, use [REDACTED]") {
 		t.Fatalf("tail = %q", out[len(out)-80:])
+	}
+}
+
+// A pass clips sessions to fit its batches. Jev must label them first: a
+// clipped session carries word-list labels and may have lost the next message.
+func TestLabelTakenLabelsBeforeClipping(t *testing.T) {
+	long := strings.Repeat("x", 450)
+	var ds []Dialogue
+	for i := 0; i < 60; i++ {
+		var turns []Turn
+		for k := 0; k < 12; k++ {
+			turns = append(turns,
+				Turn{Role: "user", Text: fmt.Sprintf("step %d %s", k, long)},
+				Turn{Role: "assistant", Text: long})
+		}
+		ds = append(ds, Dialogue{Tool: "claude_code", SessionID: fmt.Sprint("s", i), Turns: turns})
+	}
+	taken, rest := TakeBatches(ds, 1)
+	if len(rest) == 0 {
+		t.Fatal("test sessions must not all fit in one batch")
+	}
+	f := &fakeLabeller{label: func(string) (string, error) { return OutcomeSuccess, nil }}
+	got, st, err := labelTaken(context.Background(), f, ds, taken, rest)
+	if err != nil || st.Labelled != len(taken)*11 || st.Fallback != 0 {
+		t.Fatalf("st = %+v err = %v, want %d labelled", st, err, len(taken)*11)
+	}
+	if len(got) != len(taken) {
+		t.Fatalf("got %d sessions, want %d", len(got), len(taken))
+	}
+	for _, d := range got {
+		if n := len([]rune(renderDialogue(d))); n > len([]rune(renderDialogue(clipDialogue(ds[0]))))+100 {
+			t.Fatalf("session %s not clipped: %d runes", d.SessionID, n)
+		}
+		steps := Steps(d)
+		for _, s := range steps[:len(steps)-1] {
+			if s.Outcome != OutcomeSuccess {
+				t.Fatalf("session %s step outcome = %q, want Jev's label", d.SessionID, s.Outcome)
+			}
+		}
 	}
 }

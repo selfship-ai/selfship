@@ -127,6 +127,24 @@ type LabelStats struct {
 	LastErr  error // the last failure, for the log
 }
 
+// labelTaken labels the sessions TakeBatches chose, before clipping. Clipping
+// drops steps and writes the word-list label on each step it keeps, so a
+// clipped session can no longer be labelled: the person's next message may be
+// gone, and every kept step already has a label. taken is the first
+// len(taken) dialogues, clipped when rest is not empty.
+func labelTaken(ctx context.Context, l Labeller, dialogues, taken, rest []Dialogue) ([]Dialogue, LabelStats, error) {
+	full := dialogues[:len(taken)]
+	st, err := LabelOutcomes(ctx, l, full)
+	if err != nil || len(rest) == 0 {
+		return full, st, err
+	}
+	out := make([]Dialogue, len(full))
+	for i, d := range full {
+		out[i] = clipDialogue(d)
+	}
+	return out, st, nil
+}
+
 // LabelOutcomes labels every step that has a next person message with l.
 // The labeller sees the spoken turns of all steps up to and including that
 // next message. The label is written on the step's first turn, where Steps

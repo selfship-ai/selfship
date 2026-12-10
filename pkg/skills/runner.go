@@ -187,7 +187,8 @@ func pass(ctx context.Context, store *storage.Store, model inference.Client, now
 		return rep, fail(store, run, seenSeq, now, err)
 	}
 	if l := outcomeLabeller(); l != nil {
-		st, err := LabelOutcomes(ctx, l, taken)
+		var st LabelStats
+		taken, st, err = labelTaken(ctx, l, dialogues, taken, rest)
 		rep.labels = st
 		if err != nil {
 			return rep, err

@@ -168,7 +168,7 @@ func Group(rows []TurnRow) []Dialogue {
 	for _, row := range rows {
 		text := strings.TrimSpace(row.Text)
 		if row.Kind == "user_text" {
-			text = stripTimestamp(text)
+			text = stripWrapper(text)
 		}
 		spoken := text != "" && (row.Kind == "user_text" || row.Kind == "assistant_text")
 		if spoken && row.Kind == "user_text" && Injected(text) {
