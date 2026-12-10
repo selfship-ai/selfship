@@ -53,6 +53,8 @@ func TestNormalizeCallPerAgent(t *testing.T) {
 			Action{Name: "str_replace_editor", Type: ActionWrite, Paths: []string{"/w/app.py"}}},
 		{"cut short", "claude_code", "Write", `{"file_path":"/repo/big.txt","content":"aaaaaaaaaaaaaaaa`,
 			Action{Name: "Write", Type: ActionWrite, Paths: []string{"/repo/big.txt"}}},
+		{"cut short patch", "codex", "apply_patch", `"*** Begin Patch\n*** Update File: pkg/a.go\n@@\n-xxxxxxxxxxxxxxx`,
+			Action{Name: "apply_patch", Type: ActionWrite, Paths: []string{"pkg/a.go"}}},
 		{"cut short shell", "cursor", "run_terminal_command_v2", `{"command":"go test ./pkg/...","cwd":"/w","options":{"x":"yyyyy`,
 			Action{Name: "run_terminal_command_v2", Type: ActionShell, Command: "go test ./pkg/..."}},
 	}
@@ -82,6 +84,8 @@ func TestSplitCommand(t *testing.T) {
 		{"for f in a b; do\n  go run ./cmd/$f\ndone", []string{"go run ./cmd/$f"}},
 		{"cat a.txt\ngrep -r x .", nil},
 		{"echo 'a && b'; git push", []string{"git push"}},
+		{"for f in $(grep -rl x src | head -5); do go vet $f; done", []string{"go vet $f"}},
+		{`kill $(lsof -t -i:8080 | head -1) && make run`, []string{"kill $(lsof -t -i:8080 | head -1)", "make run"}},
 	}
 	for _, c := range cases {
 		got := SplitCommand(c.in)
@@ -268,5 +272,22 @@ func TestBatchesRespectCapWithActions(t *testing.T) {
 		if n > maxBatchRunes+4*maxSessionRunes {
 			t.Fatalf("batch size %d", n)
 		}
+	}
+}
+
+func TestGroupKeepsRepeatedLineAfterToolCalls(t *testing.T) {
+	ds := Group([]TurnRow{
+		{ID: 1, Tool: "cursor", SessionID: "s", Kind: "user_text", Text: "continue"},
+		{ID: 2, Tool: "cursor", SessionID: "s", Kind: "user_text", Text: "continue"}, // stored twice
+		{ID: 3, Tool: "cursor", SessionID: "s", Kind: "tool_call", ToolName: "Shell", Input: `{"command":"make"}`},
+		{ID: 4, Tool: "cursor", SessionID: "s", Kind: "user_text", Text: "continue"},
+		{ID: 5, Tool: "cursor", SessionID: "s", Kind: "tool_call", ToolName: "Shell", Input: `{"command":"make"}`},
+	})
+	if len(ds) != 1 || len(Steps(ds[0])) != 2 {
+		t.Fatalf("dialogues = %+v", ds)
+	}
+	// MaxID is the newest spoken row, as before tool rows were read.
+	if ds[0].MaxID != 4 {
+		t.Fatalf("max id = %d", ds[0].MaxID)
 	}
 }
