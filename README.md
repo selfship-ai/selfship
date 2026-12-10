@@ -55,6 +55,16 @@ Selfship listens on `127.0.0.1:45117` for hooks and `127.0.0.1:45118/mcp` for MC
 
 Set `SELFSHIP_TOKEN` if you want that secret required on both local ports. Leave it unset when only you can reach this machine.
 
+### Cloud sessions
+
+A session that runs on another machine, such as a cloud VM, can post its chat to this daemon. The transcript stays on that machine, so `selfship-bridge --cloud` reads it there and sends the messages to `POST /api/v1/ingest`.
+
+1. On this machine, run `selfship ingest-key`. It prints a key and saves it in `~/.selfship/sship-oss/ingest_key`. The endpoint is off until a key exists. `selfship ingest-key --rotate` replaces it.
+2. Give the cloud machine an HTTPS address that reaches `127.0.0.1:45117`, for example with a tunnel.
+3. On the cloud machine, install `selfship-bridge` and set the agent's hook command to `selfship-bridge --cloud claude_code` (or the agent's tool name), with `APTSY_INGEST_URL=https://<that address>` and `APTSY_INGEST_KEY=<the key>`.
+
+The key is the only check on `/api/v1/ingest`. Anyone who has it can add chats here. A tunnel makes every request look like it came from this machine, so a tunnel that forwards every path also exposes the local UI (your chats and settings). Forward only `/api/v1/ingest`. If this machine is offline, the bridge saves the hook on the cloud machine and that chat arrives only if the bridge runs there again. `selfship sync --rebuild` keeps these chats as they are.
+
 Selfship's own model calls use the agent runtime you choose during `selfship init`, or later in the local UI at `http://127.0.0.1:45117/settings`. That choice is stored under `evaluation:` in `~/.selfship/sship-oss/config.yml`. Ready runtimes are prompted through the Agent Client Protocol when their command speaks it, and the model you pick is applied after the session opens. Claude Code and Codex use their own commands when an ACP adapter is not installed. Otherwise you set an OpenAI-compatible base URL and model; the API key goes in `~/.selfship/sship-oss/evaluation_api_key`, not in the yaml. Selfship does not read `OPENAI_API_KEY`. Chats are recorded whether or not a runtime is chosen.
 
 ## Upgrade

@@ -125,6 +125,11 @@ curl -X POST http://127.0.0.1:45117/webhook/claude_code \
   -H 'Content-Type: application/json' \
   -d '{"session_id":"abc123","hook_event_name":"Stop","cwd":"/project","status":"completed"}'
 
+# Cloud ingest: what selfship-bridge --cloud posts (key from selfship ingest-key)
+curl -X POST http://127.0.0.1:45117/api/v1/ingest \
+  -H "Authorization: Bearer $(cat ~/.selfship/sship-oss/ingest_key)" \
+  -d '{"tool":"claude_code","session":{"session_id":"vm-1"},"messages":[{"source_message_id":"u1","seq":0,"kind":"user_text","text":"hi"}]}'
+
 # Named path event
 curl -X POST http://127.0.0.1:45117/webhook/deploy \
   -d '{"env":"prod"}'

@@ -56,6 +56,8 @@ func main() {
 		os.Exit(runSync())
 	case "analyse", "analyze":
 		os.Exit(runAnalyse())
+	case "ingest-key":
+		os.Exit(runIngestKey())
 	case "version":
 		fmt.Printf("selfship %s (commit %s, built %s)\n", version.Version, version.Commit, version.Date)
 	case "help", "-h", "--help":
@@ -81,6 +83,8 @@ Usage:
                  --rebuild   delete stored messages and re-read each tool's local store
                  --tool NAME limit sync or rebuild to one tool
   selfship analyse  Look at your chats now and propose skills
+  selfship ingest-key Print the key cloud sessions use to post to this daemon
+                 --rotate    replace the key; bridges using the old one stop working
   selfship version  Print version info
 
 Flags (for start):

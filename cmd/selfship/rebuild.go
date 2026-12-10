@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 
 	"github.com/selfship-ai/selfship/pkg/extract"
@@ -26,6 +28,12 @@ func rebuildSessions(store *storage.Store, toolFilter string) int {
 		}
 		n, err := rebuildOne(store, sess)
 		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				// A cloud session posted to /api/v1/ingest has its transcript on another machine.
+				fmt.Printf("kept %s %s: its transcript is not on this machine\n", sess.Tool, sess.SessionID)
+				skipped++
+				continue
+			}
 			fmt.Fprintf(os.Stderr, "rebuild %s %s: %v\n", sess.Tool, sess.SessionID, err)
 			failed++
 			continue

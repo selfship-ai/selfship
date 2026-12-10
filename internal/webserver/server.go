@@ -40,6 +40,7 @@ type Server struct {
 	sessionMu   sync.Map // tool|session_id -> *sync.Mutex
 	catalogMu   sync.Mutex
 	catalog     map[string][]string // live ACP model ids, keyed by agent
+	ingestKey   func() string       // /api/v1/ingest key; nil reads ingestkey.Load
 }
 
 // New creates an HTTP server bound to addr.
@@ -116,6 +117,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /static/", s.loopbackOnlyHandler(uiAssetsHandler()))
 	mux.HandleFunc("POST /webhook", s.handleWebhook)
 	mux.HandleFunc("POST /webhook/{source}", s.handleWebhook)
+	mux.HandleFunc("POST /api/v1/ingest", s.handleCloudIngest)
 	return mux
 }
 
