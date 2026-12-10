@@ -23,7 +23,7 @@ func TestSkillsPage(t *testing.T) {
 	}
 	defer store.Close()
 	if err := store.UpsertProposedSkills([]storage.SkillProposal{
-		{Key: "commit-push", Title: "Commit and push", Body: "When the work is done, commit it.", Evidence: "Seen in several sessions."},
+		{Key: "commit-push", Title: "Commit and push", Body: "When the work is done, commit it.", Evidence: "Seen in several sessions.", Succeeded: 4, Corrected: 1},
 		{Key: "review-plan", Title: "Review the plan", Body: "Read the plan and send the gaps back.", Evidence: "Repeated before implementation."},
 	}); err != nil {
 		t.Fatal(err)
@@ -54,6 +54,7 @@ func TestSkillsPage(t *testing.T) {
 		"Commit and push",
 		"When the work is done, commit it.",
 		"Seen in several sessions.",
+		"In the sessions behind this skill, 4 steps succeeded and 1 step was corrected.",
 		"Choose a model in",
 		`href="/skills"`,
 		`class="app-nav-item is-active"`,

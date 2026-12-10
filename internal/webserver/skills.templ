@@ -71,7 +71,12 @@ templ skillCard(skill skillCardView, proposed bool) {
 				<div class="skill-evidence">
 					<span class="skill-evidence-label">Why this was proposed</span>
 					<p>{ skill.Evidence }</p>
+					if skill.Outcomes != "" {
+						<p class="skill-outcomes">{ skill.Outcomes }</p>
+					}
 				</div>
+			} else if skill.Outcomes != "" {
+				<p class="skill-outcomes">{ skill.Outcomes }</p>
 			}
 		</div>
 		<footer class="skill-card-actions">

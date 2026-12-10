@@ -340,6 +340,7 @@ func storedProposals(store *storage.Store) ([]Proposal, error) {
 		out[i] = Proposal{
 			Key: row.Key, Title: row.Title, Body: row.Body, Evidence: row.Evidence,
 			Status: row.Status, Edited: row.Edited,
+			Succeeded: row.Succeeded, Corrected: row.Corrected,
 		}
 	}
 	return out, nil
@@ -351,6 +352,7 @@ func toStored(items []Proposal) []storage.SkillProposal {
 		out[i] = storage.SkillProposal{
 			Key: item.Key, Title: item.Title, Body: item.Body, Evidence: item.Evidence,
 			Status: item.Status, Edited: item.Edited,
+			Succeeded: item.Succeeded, Corrected: item.Corrected,
 		}
 	}
 	return out

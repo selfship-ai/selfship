@@ -49,8 +49,8 @@ func TestPassWritesSpokenProposal(t *testing.T) {
 		user = req.User
 		return inference.ChatResponse{Content: `{
 			"skills":[
-				{"key":"commit-push","title":"Commit and push","body":"When the work is finished, commit it and push.","evidence":"The person asks for this at the end of a change.","sessions":["cursor one","cursor two","cursor three"]},
-				{"key":"thin","title":"Seen twice","body":"Only two sessions.","evidence":"twice","sessions":["cursor one","cursor two","cursor nowhere"]}
+				{"key":"commit-push","title":"Commit and push","body":"When the work is finished, commit it and push.\n## Verification\nCheck it.","evidence":"The person asks for this at the end of a change.","sessions":["cursor one","cursor two","cursor three"]},
+				{"key":"thin","title":"Seen twice","body":"Only two sessions.\n## Verification\nCheck it.","evidence":"twice","sessions":["cursor one","cursor two","cursor nowhere"]}
 			]
 		}`}, nil
 	}}
@@ -106,8 +106,8 @@ func TestRunOnceLogsCompletedPass(t *testing.T) {
 	}
 	model := &inference.Stub{ChatFn: func(context.Context, inference.ChatRequest) (inference.ChatResponse, error) {
 		return inference.ChatResponse{Content: `{"skills":[
-			{"key":"commit-push","title":"Commit and push","body":"Commit it and push.","evidence":"Asked at the end.","sessions":["cursor one","cursor two","cursor three"]},
-			{"key":"run-tests","title":"Run tests","body":"Run the tests first.","evidence":"Asked before commits.","sessions":["cursor one","cursor two","cursor three"]}
+			{"key":"commit-push","title":"Commit and push","body":"Commit it and push.\n## Verification\nCheck it.","evidence":"Asked at the end.","sessions":["cursor one","cursor two","cursor three"]},
+			{"key":"run-tests","title":"Run tests","body":"Run the tests first.\n## Verification\nCheck it.","evidence":"Asked before commits.","sessions":["cursor one","cursor two","cursor three"]}
 		]}`}, nil
 	}}
 	var buf strings.Builder

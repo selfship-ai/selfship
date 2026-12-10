@@ -107,7 +107,7 @@ func TestMergeLeavesDecidedAndEdited(t *testing.T) {
 
 func TestParseUsesMatchKey(t *testing.T) {
 	raw := `{"skills":[
-		{"key":"other","match_key":"open-one","title":"Fresh","body":"new body","evidence":"twice"},
+		{"key":"other","match_key":"open-one","title":"Fresh","body":"new body\n## Verification\nCheck it.","evidence":"twice"},
 		{"key":"","title":"missing","body":"x","evidence":""},
 		{"key":"once","title":"","body":"x","evidence":""}
 	]}`
