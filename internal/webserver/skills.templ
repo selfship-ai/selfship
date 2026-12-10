@@ -57,24 +57,35 @@ templ skillsPageView(page skillsPage) {
 }
 
 templ skillCard(skill skillCardView, proposed bool) {
-	<div class="settings-card">
-		<label class="settings-field">
-			<span class="settings-field-label">Title</span>
-			<input class="settings-control" name="title" value={ skill.Title }/>
-		</label>
-		<label class="settings-field">
-			<span class="settings-field-label">Skill</span>
-			<textarea class="settings-control" name="body" rows="8">{ skill.Body }</textarea>
-		</label>
-		if skill.Evidence != "" {
-			<p class="settings-card-desc">{ skill.Evidence }</p>
-		}
-		<div class="settings-form-actions">
-			if proposed {
-				<button class="settings-btn settings-btn--primary" type="button">Accept</button>
-				<button class="settings-btn settings-btn--secondary" type="button">Ignore</button>
+	<article class="skill-card">
+		<div class="skill-card-body">
+			<label class="skill-field">
+				<span class="skill-field-label">Title</span>
+				<input class="skill-title-input" name="title" value={ skill.Title } aria-label="Skill title"/>
+			</label>
+			<label class="skill-field">
+				<span class="skill-field-label">Skill</span>
+				<textarea class="skill-body-input" name="body" rows="8">{ skill.Body }</textarea>
+			</label>
+			if skill.Evidence != "" {
+				<div class="skill-evidence">
+					<span class="skill-evidence-label">Why this was proposed</span>
+					<p>{ skill.Evidence }</p>
+				</div>
 			}
-			<button class="settings-btn settings-btn--secondary" type="button">Save</button>
 		</div>
-	</div>
+		<footer class="skill-card-actions">
+			if proposed {
+				<button class="skill-btn skill-btn--accept" type="button">
+					<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"></path></svg>
+					<span>Accept</span>
+				</button>
+				<button class="skill-btn skill-btn--ignore" type="button">
+					<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"></path></svg>
+					<span>Ignore</span>
+				</button>
+			}
+			<button class="skill-btn skill-btn--save" type="button">Save</button>
+		</footer>
+	</article>
 }
