@@ -295,29 +295,25 @@ func (s *Store) SpokenForSkills(q SkillQuery) (SkillPage, error) {
 }
 
 func (s *Store) skillSessions(q SkillQuery) ([]SpokenRow, error) {
-	changed := ""
-	args := []any{q.SnapshotID, q.AfterTool, q.AfterTool, q.AfterSession}
+	// A changed session has a spoken message in (AfterID, SnapshotID]. That is
+	// a primary-key range, so the incremental pass reads only new rows instead
+	// of walking the whole table. A spoken message newer than the snapshot is
+	// left for the next pass, which starts its range at this snapshot.
+	lower := int64(0)
 	if q.ChangedOnly {
-		changed = `AND EXISTS (
-			SELECT 1 FROM messages n
-			WHERE n.tool = m.tool AND n.session_id = m.session_id AND n.id > ?
-			  AND n.kind IN ('user_text', 'assistant_text') AND TRIM(n.text) != ''
-		)`
-		args = append(args, q.AfterID)
+		lower = q.AfterID
 	}
-	args = append(args, q.Limit)
-	query := fmt.Sprintf(`
+	rows, err := s.db.Query(`
 		SELECT tool, session_id FROM (
 			SELECT DISTINCT m.tool, m.session_id
 			FROM messages m
-			WHERE m.id <= ? AND m.kind IN ('user_text', 'assistant_text') AND TRIM(m.text) != ''
+			WHERE m.id > ? AND m.id <= ?
+			  AND m.kind IN ('user_text', 'assistant_text') AND TRIM(m.text) != ''
 			  AND (m.tool > ? OR (m.tool = ? AND m.session_id > ?))
-			  %s
 		)
 		ORDER BY tool, session_id
 		LIMIT ?
-	`, changed)
-	rows, err := s.db.Query(query, args...)
+	`, lower, q.SnapshotID, q.AfterTool, q.AfterTool, q.AfterSession, q.Limit)
 	if err != nil {
 		return nil, fmt.Errorf("storage: skill sessions: %w", err)
 	}
