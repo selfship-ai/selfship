@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -50,6 +51,15 @@ var runMu sync.Mutex
 // clock stamps when a pass writes its result. Tests replace it.
 var clock = time.Now
 
+// installed lists the person's installed skills. Tests replace it.
+var installed = func() []InstalledSkill {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	return Installed(home)
+}
+
 func runOnce(ctx context.Context, store *storage.Store, model inference.Client, logger *slog.Logger, now time.Time) {
 	if !runMu.TryLock() {
 		return
@@ -61,6 +71,9 @@ func runOnce(ctx context.Context, store *storage.Store, model inference.Client, 
 			logger.Warn("skill discovery", "error", err)
 		}
 		return
+	}
+	if rep.judged > 0 {
+		logger.Info("skill review complete", "reviewed", rep.judged, "removed", rep.removed)
 	}
 	if rep.ran {
 		logger.Info("skill discovery complete",
@@ -81,6 +94,8 @@ type report struct {
 	sessions int    // sessions sent to the model
 	created  int
 	updated  int
+	judged   int // open proposals reviewed against a new prompt version
+	removed  int // open proposals that review dropped
 }
 
 // Pass runs one discovery check when one is due.
@@ -109,6 +124,15 @@ func pass(ctx context.Context, store *storage.Store, model inference.Client, now
 			return rep, fail(store, run, seenSeq, now, errors.New(reason))
 		}
 		return rep, ErrModelUnconfigured
+	}
+	have := installed()
+	judged, removed, err := review(ctx, store, model, have)
+	rep.judged, rep.removed = judged, removed
+	if err != nil {
+		if errors.Is(err, ErrModelUnconfigured) {
+			return rep, err
+		}
+		return rep, fail(store, run, seenSeq, now, err)
 	}
 	if run.SnapshotID == 0 {
 		snap, err := store.MessageSnapshot()
@@ -150,6 +174,7 @@ func pass(ctx context.Context, store *storage.Store, model inference.Client, now
 		Dialogues: taken,
 		Digest:    digestOf(page.Digest),
 		Existing:  existing,
+		Installed: have,
 	})
 	if err != nil {
 		if errors.Is(err, ErrModelUnconfigured) {
@@ -179,6 +204,44 @@ func pass(ctx context.Context, store *storage.Store, model inference.Client, now
 		return rep, nil
 	}
 	return finished(rep, finish(store, run, seenSeq, now))
+}
+
+// review runs once per prompt version. It judges open proposals against the
+// current bar and deletes the ones that fail. Accepted, ignored, and edited
+// proposals are not touched.
+func review(ctx context.Context, store *storage.Store, model inference.Client, have []InstalledSkill) (judged, removed int, err error) {
+	version, err := store.SkillsJudgedVersion()
+	if err != nil {
+		return 0, 0, err
+	}
+	if version == promptVersion {
+		return 0, 0, nil
+	}
+	if err := store.MarkSkillRunStarted(clock()); err != nil {
+		return 0, 0, err
+	}
+	existing, err := storedProposals(store)
+	if err != nil {
+		return 0, 0, err
+	}
+	verdicts, err := Judge(ctx, model, existing, have)
+	if err != nil {
+		return 0, 0, err
+	}
+	var drop []string
+	for _, v := range verdicts {
+		if !v.Keep {
+			drop = append(drop, v.Key)
+		}
+	}
+	removed, err = store.DeleteOpenSkills(drop)
+	if err != nil {
+		return 0, 0, err
+	}
+	if err := store.SetSkillsJudgedVersion(promptVersion); err != nil {
+		return 0, 0, err
+	}
+	return len(verdicts), removed, nil
 }
 
 // finished marks rep as a completed "ok" pass when finish saved the run.
