@@ -265,7 +265,7 @@ func DelimitUntrusted(s string) string {
 
 var secretPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)(api[_-]?key|token|secret|password)\s*[:=]\s*['\"]?[A-Za-z0-9_\-]{8,}`),
-	regexp.MustCompile(`(?i)sk-[A-Za-z0-9]{20,}`),
+	regexp.MustCompile(`(?i)sk-[A-Za-z0-9_-]{20,}`),
 	regexp.MustCompile(`(?i)ghp_[A-Za-z0-9]{20,}`),
 	regexp.MustCompile(`(?i)apk_[A-Za-z0-9_-]{20,}`),
 	regexp.MustCompile(`\bAKIA[0-9A-Z]{16}\b`),
