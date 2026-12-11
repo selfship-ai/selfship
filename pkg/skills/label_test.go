@@ -2,11 +2,16 @@ package skills
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/selfship-ai/selfship/pkg/inference"
 )
 
 type fakeLabeller struct {
@@ -155,5 +160,43 @@ func TestLabelTakenLabelsBeforeClipping(t *testing.T) {
 				t.Fatalf("session %s step outcome = %q, want Jev's label", d.SessionID, s.Outcome)
 			}
 		}
+	}
+}
+
+func TestJevLabellerMapsIssueToNeutral(t *testing.T) {
+	var criteria map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		criteria = body["questions"].(map[string]any)["label"].(map[string]any)["criteria"].(map[string]any)
+		w.Write([]byte(`{"answers":{"label":{"type":"choice","choice":"issue"}}}`))
+	}))
+	defer srv.Close()
+	l := JevLabeller{Client: inference.Jev{APIKey: "k", URL: srv.URL}}
+	got, err := l.Label(context.Background(), []Utterance{{Role: "user", Text: "staging pods keep restarting, why?"}})
+	if err != nil || got != OutcomeNeutral {
+		t.Fatalf("label = %q err = %v, want neutral", got, err)
+	}
+	for _, k := range []string{OutcomeCorrected, OutcomeSuccess, OutcomeNeutral, "issue"} {
+		if _, ok := criteria[k]; !ok || len(criteria) != 4 {
+			t.Fatalf("criteria = %v, want corrected, success, neutral and issue", criteria)
+		}
+	}
+}
+
+func TestLabelOutcomesLeavesInterruptsToWordLists(t *testing.T) {
+	f := &fakeLabeller{label: func(string) (string, error) { return OutcomeNeutral, nil }}
+	ds := []Dialogue{{Tool: "claude_code", SessionID: "s", Turns: []Turn{
+		{Role: "user", Text: "rewrite the parser"},
+		{Role: "assistant", Text: "Rewriting."},
+		{Role: "user", Text: "[Request interrupted by user]"},
+		{Role: "assistant", Text: "Stopped."},
+	}}}
+	st, err := LabelOutcomes(context.Background(), f, ds)
+	if err != nil || st.Labelled != 0 || len(f.seen) != 0 {
+		t.Fatalf("st = %+v err = %v calls = %d, want no Jev call", st, err, len(f.seen))
+	}
+	if steps := Steps(ds[0]); steps[0].Outcome != OutcomeCorrected {
+		t.Fatalf("outcome = %q, want corrected from the word lists", steps[0].Outcome)
 	}
 }

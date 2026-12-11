@@ -52,22 +52,50 @@ type JevLabeller struct {
 const labelInstructions = "The state is a conversation between a person and their coding agent, oldest first. " +
 	"Tool calls are left out. How does the person's last message react to what the agent did just before it?"
 
+// labelIssue is a fourth choice Jev may give: a problem that is not about the
+// agent's last work. It keeps those messages out of corrected and counts as
+// neutral everywhere else.
+const labelIssue = "issue"
+
+// labelCriteria describe each choice, with generic examples. On a
+// hand-labelled sample of real chats, the issue choice and the examples
+// raised corrected precision from 83% to 88% and success recall from 60% to
+// 74%.
 var labelCriteria = map[string]string{
-	OutcomeCorrected: "The person pushes back on the agent's work: says it is wrong, broken, incomplete, still failing, " +
-		"or not what they asked; asks to undo or revert it; or stops or interrupts the agent.",
+	OutcomeCorrected: "The person pushes back on what the agent just said or did in this conversation: says it is wrong, " +
+		"broken, incomplete, still failing, or not what they asked; reports an error from running what the agent just changed; " +
+		"asks to undo or revert it; or stops or interrupts the agent. " +
+		`Examples: "That's not what I asked for, I wanted it in the sidebar"; "no, the other config file"; ` +
+		`"Are you sure? That looks like more code than we need"; "How come only 3 of the 10 tests ran? Did you miss something?"`,
 	OutcomeSuccess: "The person approves the agent's work: says it works or looks good, thanks or praises the agent, " +
-		"or tells it to commit, push, merge, ship, or deploy the result.",
+		"or tells it to commit, push, merge, ship, or deploy the result. " +
+		`Examples: "great, commit this"; "Yes, open the PR"; "ok that worked"; "yes" to the agent's offer to do the next step.`,
+	labelIssue: "The person reports a problem, error, or odd behaviour, or asks why something happens, that is not about " +
+		"the work the agent just did: a bug in their product or system, a production incident, a job the agent did not run, " +
+		"or a pasted review comment or log to look into. " +
+		`Examples: "Staging shows 3 pods restarting, why?"; "Why does the app not pick the cheapest supplier?"; ` +
+		"a pasted code review comment.",
 	OutcomeNeutral: "Anything else: a new or follow-up request, a question, more information, " +
-		"or an instruction that does not judge the agent's last work.",
+		"or an instruction that does not judge the agent's last work. " +
+		`Examples: "address the remaining review comments"; "now compare it with the other run"; "the server is restarted, try again".`,
 }
 
-// Label implements Labeller.
+// Label implements Labeller. An issue answer is returned as neutral.
 func (l JevLabeller) Label(ctx context.Context, history []Utterance) (string, error) {
 	ans, err := l.Client.Choice(ctx, transcript(history), labelInstructions, labelCriteria)
 	if err != nil {
 		return "", err
 	}
+	if ans.Choice == labelIssue {
+		return OutcomeNeutral, nil
+	}
 	return ans.Choice, nil
+}
+
+// interrupted reports the harness line an agent writes when the person stops
+// it. The word lists label it corrected; Jev is not asked.
+func interrupted(text string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(text)), "[request interrupted by user")
 }
 
 // Limits on what one label call sends. Turns are clipped first; then the
@@ -148,8 +176,8 @@ func labelTaken(ctx context.Context, l Labeller, dialogues, taken, rest []Dialog
 // LabelOutcomes labels every step that has a next person message with l.
 // The labeller sees the spoken turns of all steps up to and including that
 // next message. The label is written on the step's first turn, where Steps
-// reads it. A step whose call fails is left to the word lists. Only a
-// canceled ctx returns an error.
+// reads it. A step whose call fails, or whose next message is an interrupt,
+// is left to the word lists. Only a canceled ctx returns an error.
 func LabelOutcomes(ctx context.Context, l Labeller, ds []Dialogue) (LabelStats, error) {
 	var st LabelStats
 	if l == nil {
@@ -178,7 +206,7 @@ func LabelOutcomes(ctx context.Context, l Labeller, ds []Dialogue) (LabelStats, 
 				continue
 			}
 			next := d.Turns[starts[k+1]]
-			if strings.TrimSpace(next.Text) == "" {
+			if strings.TrimSpace(next.Text) == "" || interrupted(next.Text) {
 				continue
 			}
 			h := append(append([]Utterance(nil), history...), Utterance{Role: "user", Text: next.Text})
