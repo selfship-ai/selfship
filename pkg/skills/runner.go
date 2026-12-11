@@ -52,8 +52,18 @@ var runMu sync.Mutex
 var clock = time.Now
 
 // outcomeLabeller picks the step labeller for a pass; nil means the word
-// lists. Tests replace it.
+// lists. SetLabeller and tests replace it.
 var outcomeLabeller = LabellerFromEnv
+
+// SetLabeller sets how each pass picks its step labeller. f is called at the
+// start of every pass, so a changed setting applies to the next one; it
+// returns nil for the word lists. Without it, passes use LabellerFromEnv.
+func SetLabeller(f func() Labeller) {
+	if f == nil {
+		f = LabellerFromEnv
+	}
+	outcomeLabeller = f
+}
 
 // installed lists the person's installed skills. Tests replace it.
 var installed = func() []InstalledSkill {
