@@ -4,8 +4,6 @@ import (
 	"database/sql"
 	"fmt"
 	"math"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
@@ -67,10 +65,11 @@ type ewhy struct {
 	parent           *ewhy
 	// Credit on decisions where the offer went against it (pass expected)
 	// and where it fit (take expected).
-	againstHit, againstN float64
-	fitHit, fitN         float64
-	born, retired        int // decision index; retired -1 while live
-	used                 int
+	againstHit, againstN        float64
+	fitHit, fitN                float64
+	born, retired               int // decision index; retired -1 while live
+	againstRetired, fitRetired  int // per-direction retirement (-1 while live)
+	used                        int
 }
 
 func (w *ewhy) againstConf() float64 { return (w.againstHit + 1) / (w.againstN + 2) }
@@ -96,27 +95,27 @@ const (
 )
 
 func runEngine(db *sql.DB, home string) error {
-	key, err := os.ReadFile(filepath.Join(home, ".selfship", "sship-oss", "typesafe_key"))
+	jev, err := loadDecisionClient()
 	if err != nil {
 		return err
 	}
-	jev := inference.Jev{APIKey: strings.TrimSpace(string(key))}
 	steps, err := loadSteps(db)
 	if err != nil {
 		return err
 	}
 	var ds []*dstep
 	for _, s := range steps {
-		if s.response != "" && s.response != "end" {
+		if s.at != "" && s.response != "" && s.response != "end" {
 			ds = append(ds, s)
 		}
 	}
 	// Static readings first, in parallel.
+	baseDecideInstr := decideInstr(nil)
 	var jobs []job
 	for _, s := range ds {
 		jobs = append(jobs, mk(conflictQ, offerState(s), conflictInstr, principleCriteria("The proposal goes against: ")))
 		jobs = append(jobs, mk(fitQ, offerState(s), fitInstr, principleCriteria("The proposal serves: ")))
-		jobs = append(jobs, mk(decideQ, decideState(s, nil), decideInstr(nil), decideCriteria))
+		jobs = append(jobs, mkV2(decideQ, offerState(s), baseDecideInstr, decideCriteria))
 	}
 	if err := runJobs(db, jev, jobs); err != nil {
 		return err
@@ -153,7 +152,7 @@ func runEngine(db *sql.DB, home string) error {
 		if t.key == "other" || t.key == "module_contract" {
 			continue
 		}
-		w := &ewhy{id: t.key, theme: t.key, title: t.title, retired: -1, born: -1}
+		w := &ewhy{id: t.key, theme: t.key, title: t.title, retired: -1, againstRetired: -1, fitRetired: -1, born: -1}
 		roots[t.key] = w
 		all = append(all, w)
 	}
@@ -170,10 +169,10 @@ func runEngine(db *sql.DB, home string) error {
 		}
 		return s.offer
 	}
-	// live returns the why the engine would use for theme t on step s: the
-	// matching child if one exists, else the root, if it is known and not
-	// retired.
-	live := func(theme string, s *dstep, i int) *ewhy {
+	// live returns the best active why for theme t on step s for the given
+	// direction ("against", "fit", or "any"): the strongest non-retired
+	// matching child if any exist, else the root if known and not retired.
+	live := func(theme, dir string, s *dstep, i int) *ewhy {
 		r := roots[theme]
 		if r == nil || knownAt(theme, s.at) < knownAfter {
 			return nil
@@ -181,12 +180,39 @@ func runEngine(db *sql.DB, home string) error {
 		if r.born < 0 {
 			r.born = i
 		}
-		for _, k := range []string{"intent", "offer"} {
-			if c := children[theme+"|"+k+"="+ctxOf(s, k)]; c != nil && c.retired < 0 {
-				return c
+		isRetired := func(w *ewhy) bool {
+			switch dir {
+			case "against":
+				return w.againstRetired >= 0
+			case "fit":
+				return w.fitRetired >= 0
+			default:
+				return w.retired >= 0
 			}
 		}
-		if r.retired >= 0 {
+		scoreOf := func(w *ewhy) float64 {
+			switch dir {
+			case "against":
+				return w.againstConf()
+			case "fit":
+				return w.fitConf()
+			default:
+				return strength(w)
+			}
+		}
+		var best *ewhy
+		for _, c := range matchingChildren(children, theme, s, ctxOf) {
+			if isRetired(c) {
+				continue
+			}
+			if best == nil || scoreOf(c) > scoreOf(best) {
+				best = c
+			}
+		}
+		if best != nil {
+			return best
+		}
+		if isRetired(r) {
 			return nil
 		}
 		return r
@@ -196,7 +222,7 @@ func runEngine(db *sql.DB, home string) error {
 	var decideJobs []job
 	type pending struct {
 		i     int
-		state string
+		instr string
 	}
 	var pend []pending
 	var nTaken, seen float64
@@ -216,17 +242,17 @@ func runEngine(db *sql.DB, home string) error {
 		var cited []string
 		var known []*ewhy
 		for _, th := range themes {
-			if w := live(th.key, s, i); w != nil {
+			if w := live(th.key, "any", s, i); w != nil {
 				known = append(known, w)
 			}
 		}
-		if w := live(against, s, i); w != nil && w.againstN >= 3 {
+		if w := live(against, "against", s, i); w != nil && w.againstN >= 3 {
 			// P(take | offer goes against w) = 1 - its pass rate.
 			p = combine(p, pBase, 1-w.againstConf())
 			cited = append(cited, "against: "+whyLabelOf(w))
 			w.used++
 		}
-		if w := live(fit, s, i); w != nil && w.fitN >= 3 {
+		if w := live(fit, "fit", s, i); w != nil && w.fitN >= 3 {
 			p = combine(p, pBase, w.fitConf())
 			cited = append(cited, "fits: "+whyLabelOf(w))
 			w.used++
@@ -239,14 +265,14 @@ func runEngine(db *sql.DB, home string) error {
 		if len(known) > 8 {
 			known = known[:8]
 		}
-		st := decideState(s, known)
-		decideJobs = append(decideJobs, mk(decideQ, st, decideInstr(known), decideCriteria))
-		pend = append(pend, pending{i, st})
+		instr := decideInstr(known)
+		decideJobs = append(decideJobs, mkV2(decideQ, offerState(s), instr, decideCriteria))
+		pend = append(pend, pending{i, instr})
 
 		// Learn from what the person did.
 		// Whys collect credit from the start, so a theme arrives with a
 		// track record when it is first stated; it is used only once known.
-		for _, w := range []*ewhy{roots[against], liveChildOnly(children, against, s, ctxOf)} {
+		for _, w := range append([]*ewhy{roots[against]}, matchingChildren(children, against, s, ctxOf)...) {
 			if w != nil {
 				w.againstN++
 				if !actual {
@@ -254,7 +280,7 @@ func runEngine(db *sql.DB, home string) error {
 				}
 			}
 		}
-		for _, w := range []*ewhy{roots[fit], liveChildOnly(children, fit, s, ctxOf)} {
+		for _, w := range append([]*ewhy{roots[fit]}, matchingChildren(children, fit, s, ctxOf)...) {
 			if w != nil {
 				w.fitN++
 				if actual {
@@ -308,7 +334,7 @@ func runEngine(db *sql.DB, home string) error {
 							(c.fitN >= childMinN && c.fitConf() >= childMinConf && c.fitConf() > r.fitConf()+0.1)
 						if better {
 							c.id, c.theme, c.parent, c.ctxKey, c.ctxVal = id, r.theme, r, k, v
-							c.title, c.born, c.retired = r.title, i, -1
+							c.title, c.born, c.retired, c.againstRetired, c.fitRetired = r.title, i, -1, -1, -1
 							children[id] = c
 							all = append(all, c)
 						}
@@ -316,12 +342,25 @@ func runEngine(db *sql.DB, home string) error {
 				}
 			}
 			for _, w := range all {
-				n := w.againstN + w.fitN
-				score := (w.againstHit + w.fitHit + 1) / (n + 2)
-				if w.retired < 0 && n >= retireAfterN && score < retireBelow {
-					w.retired = i
-				} else if w.retired >= 0 && score >= 0.5 {
-					w.retired = -1 // evidence turned; bring it back
+				if w.againstRetired < 0 && w.againstN >= retireAfterN && w.againstConf() < retireBelow {
+					w.againstRetired = i
+				} else if w.againstRetired >= 0 && w.againstConf() >= 0.5 {
+					w.againstRetired = -1
+				}
+				if w.fitRetired < 0 && w.fitN >= retireAfterN && w.fitConf() < retireBelow {
+					w.fitRetired = i
+				} else if w.fitRetired >= 0 && w.fitConf() >= 0.5 {
+					w.fitRetired = -1
+				}
+				// Mark overall retired only when every direction with enough evidence is retired.
+				againstDead := w.againstN >= retireAfterN && w.againstRetired >= 0
+				fitDead := w.fitN >= retireAfterN && w.fitRetired >= 0
+				if (againstDead || w.againstN < retireAfterN) && (fitDead || w.fitN < retireAfterN) && (againstDead || fitDead) {
+					if w.retired < 0 {
+						w.retired = i
+					}
+				} else {
+					w.retired = -1
 				}
 			}
 		}
@@ -336,11 +375,11 @@ func runEngine(db *sql.DB, home string) error {
 	}
 	for i, s := range ds {
 		actual := taken(s.response)
-		if c := cached(db, decideQ, decideState(s, nil)); c != "" {
+		if c, _ := cachedV2(db, decideQ, offerState(s), baseDecideInstr); c != "" {
 			preds = append(preds, pred{model: "jev", stepID: s.id, idx: i, take: c == "take", actual: actual,
 				pTake: b2f(c == "take")})
 		}
-		if c := cached(db, decideQ, pend[i].state); c != "" {
+		if c, _ := cachedV2(db, decideQ, offerState(s), pend[i].instr); c != "" {
 			preds = append(preds, pred{model: "jev+whys", stepID: s.id, idx: i, take: c == "take", actual: actual,
 				pTake: b2f(c == "take")})
 		}
@@ -348,13 +387,14 @@ func runEngine(db *sql.DB, home string) error {
 	return saveEngine(db, preds, all)
 }
 
-func liveChildOnly(children map[string]*ewhy, theme string, s *dstep, ctxOf func(*dstep, string) string) *ewhy {
+func matchingChildren(children map[string]*ewhy, theme string, s *dstep, ctxOf func(*dstep, string) string) []*ewhy {
+	var out []*ewhy
 	for _, k := range []string{"intent", "offer"} {
 		if c := children[theme+"|"+k+"="+ctxOf(s, k)]; c != nil {
-			return c
+			out = append(out, c)
 		}
 	}
-	return nil
+	return out
 }
 
 // combine moves p by how far the signal's rate sits from the base rate, in
@@ -418,20 +458,6 @@ func decideInstr(known []*ewhy) string {
 	return b
 }
 
-// decideState is the conversation plus, so the cache key changes with them,
-// the whys in play.
-func decideState(s *dstep, known []*ewhy) string {
-	st := offerState(s)
-	if len(known) > 0 {
-		var ids []string
-		for _, w := range known {
-			ids = append(ids, fmt.Sprintf("%s:%.1f/%.1f", w.id, w.againstConf(), w.fitConf()))
-		}
-		st += "\n\n<!-- whys " + strings.Join(ids, ",") + " -->"
-	}
-	return st
-}
-
 const engineSchema = `
 DROP TABLE IF EXISTS engine_preds;
 DROP TABLE IF EXISTS engine_whys;
@@ -491,7 +517,7 @@ func saveEngine(db *sql.DB, preds []pred, all []*ewhy) error {
 // seeing the reply, the engine names the known why the offer goes against.
 // It is scored against Jev's reading of the reply, and against a baseline
 // that always names the why insisted on most often so far.
-func enforceTest(db *sql.DB, jev inference.Jev, ds []*dstep, roots map[string]*ewhy, stated map[string][]string) error {
+func enforceTest(db *sql.DB, jev inference.ChoiceClient, ds []*dstep, roots map[string]*ewhy, stated map[string][]string) error {
 	var jobs []job
 	for _, s := range ds {
 		jobs = append(jobs, mk(enforceQ, replyState(s), enforceInstr, principleCriteria("The reply insists on: ")))

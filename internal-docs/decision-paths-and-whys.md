@@ -291,26 +291,191 @@ by half again on 8+ cases. Jev's reading of the actual reply is the answer.
 - The step outcome before a decision uses the word lists, so most steps read
   neutral.
 - One person's data. Repo count is a weak signal for promoting a why to L3.
-- Chat text was sent to TypeSafe for labelling, redacted, as the daemon already
-  does for step labels. Results and quotes stay on the local machine. This doc
-  keeps only aggregates.
+- Chat text was sent to the configured decision provider for labelling,
+  redacted, as the daemon already does for step labels. Results and quotes stay
+  on the local machine. This doc keeps only aggregates.
+
+## Audit of v1 & Pipeline Fixes
+
+Before extending the experiment, we audited v1's code and `decisions.db` and
+found several measurement, evaluation, and framing flaws:
+
+1. **Test 2 ("6× lift on pushback") was largely a topic-echo artifact.**
+   - Both `why_conflict` (predictor) and `why_enforced` (ground truth) used the
+     same model, the same 12 criteria, and both received `[Agent, end of reply]`
+     (1,200–1,500 chars).
+   - **11 of the 23 Test 2 hits (48%) were actually `accept` replies** (e.g.
+     short confirmations where the agent's text mentioned security or planning),
+     and 36.9% of all `accept` replies were labelled as "insisting on a
+     principle" (55% of all replies overall).
+   - `Half2Engine` (15.9%) was scored only on the 138 cases where it chose to
+     predict (15% coverage), while `Half2Base` (14.3%) was scored on all 921
+     cases (100% coverage), and lift used full-history base rates after gating
+     on early lift (winner's curse).
+2. **`why_fit` was uncalibrated and Test 1 was starved of context.** `why_fit`
+   returned `none` only 20 times out of 1,841 (98.9% non-`none`), flooding
+   `whys` and `jev+whys` with noise. `offerState` also omitted prior turns and
+   tool activity.
+3. **Prompt contamination & cache-key collision in `jev+whys`.** `decideState`
+   appended `<!-- whys ... -->` directly into the conversation text sent to Jev
+   and rounded rates to `%.1f` while `decideInstr` formatted `%.0f%%`.
+4. **Measurement & pipeline bugs fixed in code:**
+   - **Timestamps:** `COALESCE(created_at, ...)` did not skip empty strings,
+     leaving 15 Claude Code sessions at `started_at = ''` (sorted to the start
+     of replay). Wrapping with `NULLIF(..., '')` reduced empty timestamps from
+     **15 → 0**, and chronological replays now exclude any empty timestamps.
+   - **Technical reason sentences:** `reasonSentences` previously dropped any
+     message containing ` ``` `, `**`, or `\n#`, and any sentence with `>= 2`
+     backticks (eliminating sentences with even one inline code span). It now
+     skips fenced blocks, headings, and blockquotes line-by-line while keeping
+     inline code spans.
+   - **In-sample snooping in `revealed()`:** Claim direction and top pass-over
+     reason are now chosen on the first 30% warmup and evaluated out-of-sample
+     on the remaining 70%. This exposed `offer-cleanup` (previously reported as
+     "established, 72% of 32") as **`contradicted` (16.3% on 45 held-out
+     decisions)** due to non-stationarity across the history.
+   - **`ship-self` double-counting & unit bug:** Replies accepting a ship offer
+     are no longer double-counted as self-initiated `intent=ship` on the next
+     step (removing 66 overlaps; `86.3% → 85.3%`), and `report.go` now displays
+     actual evidence count (**950** events) instead of `alpha + beta - 2`
+     (which halved counts due to `weight = 0.5`).
+   - **Engine bookkeeping:** Replaced `liveChildOnly` with `matchingChildren`
+     so `intent` children no longer starve `offer` children, and split
+     retirement into per-direction `againstRetired` / `fitRetired`. On cached
+     data, `whys` improved from `54.2%` (`46.0%` on passes) to **`54.5%`**
+     (`53.2%` on passes), beating `context` (`54.0%`) for the first time.
+   - **Framing mismatch:** Operationalizing "human decisions" only as responses
+     to agent closing offers missed ~75% of turns (and 26% of sessions where no
+     offer was ever taken).
+
+## Experiment v2: Offer-Free Human Decision & Rationale Analysis
+
+To address the framing flaw directly, we built an offer-free pipeline
+(`v2-label`, `v2-peek`, `v2-test`, `v2-report`) over **all 6,825 post-agent
+human turns** (`idx > 0`), with rich pre-reply context (earlier human message,
+agent files/commands/failed tool calls, and agent reply) and clean cache keying
+(`hash(instr + "\x00" + state)`).
+
+```
+go run ./experiments/decisions v2-label    # v2_dtype + v2_why across all idx > 0 turns
+go run ./experiments/decisions v2-peek     # spot-check 20 random labelled turns
+go run ./experiments/decisions v2-test     # strict chronological 70/30 session holdout
+go run ./experiments/decisions v2-report   # triggers, chains, per-class F1, report_v2.html
+```
+
+### Coverage & Distributions
+
+**6,141 of 6,825 turns (90.0%)** were substantive steering decisions (**3.3×**
+v1's 1,841 offer answers), with only `1.8%` `unclear`:
+
+| Decision Type (`v2_dtype`) | Turns | Share |
+|---|---:|---:|
+| `pivot` | 1,401 | 20.5% |
+| `seek_clarity` | 1,275 | 18.7% |
+| `verify_first` | 940 | 13.8% |
+| `choose_approach` | 906 | 13.3% |
+| `approve_ship` | 837 | 12.3% |
+| `none` | 684 | 10.0% |
+| `correct_reject` | 562 | 8.2% |
+| `narrow_scope` | 220 | 3.2% |
+
+| Decision Why (`v2_why`, n = 6,141) | Turns | Share |
+|---|---:|---:|
+| `ready_to_advance` | 2,071 | 33.7% |
+| `distrust_or_error` | 1,334 | 21.7% |
+| `needs_research` | 957 | 15.6% |
+| `different_pov` | 560 | 9.1% |
+| `risk_or_safety` | 392 | 6.4% |
+| `scope_or_focus` | 328 | 5.3% |
+| `did_not_understand` | 244 | 4.0% |
+| `priority_shift` | 145 | 2.4% |
+| `unclear` | 110 | 1.8% |
+
+### Situational Triggers & Friction Chains
+
+- **Failed tool calls (`prev_failed > 0`):** `distrust_or_error` jumps from
+  **19% → 28%** (+9 points).
+- **Planning (`plan`):** `different_pov` is the **#1 driver at 25%** (nearly 3×
+  overall) and `scope_or_focus` jumps to **13%** (2.5× overall).
+- **Building (`build`):** `distrust_or_error` is the **#1 driver at 34%**,
+  exceeding `ready_to_advance` (33%).
+- **Operations (`ops`):** `risk_or_safety` nearly doubles to **11%**, and
+  `needs_research` hits **21%**.
+- **Research (`research`):** `needs_research` reaches **30%**.
+- **Across agents:** Cursor turns show **24% `distrust_or_error`** vs. Claude
+  Code's **11%** (while Claude Code shows **14% `risk_or_safety`** and Hermes
+  **15% `different_pov`**).
+- **Within-session chains:** `needs_research → needs_research` recurs **31%**
+  of the time; `distrust_or_error → distrust_or_error` loops **27%** of the
+  time; `different_pov` is followed by `distrust_or_error` (24%) or another
+  `different_pov` (20%).
+
+### Predictive Test (Strict Chronological Session-Level 70/30 Holdout)
+
+Train: 524 earlier sessions (4,193 turns). Test: 225 later sessions (1,778
+turns). Every model predicts `v2_why` **before seeing the human's reply** and
+is scored on the **exact same 100% of test turns**.
+
+| Model | 8-class Acc | 8-class Macro-F1 | 4-bucket Acc | 4-bucket Macro-F1 | Friction Acc | Friction F1 |
+|---|---:|---:|---:|---:|---:|---:|
+| `base` (majority class) | 35.2% | 0.065 | 37.5% | 0.136 | 37.5% | 0.000 |
+| `prev_why` (Markov) | 35.9% | 0.106 | 38.8% | 0.222 | 43.3% | 0.272 |
+| `situation` (Naive Bayes) | 35.6% | 0.156 | 39.8% | 0.312 | 50.1% | 0.483 |
+| **`jev_before` (pre-reply state only)** | 34.3% | **0.240** | **41.1%** | **0.382** | **57.3%** | **0.643** |
+| `jev+profile` (pre-reply + past rates) | **36.7%** | 0.197 | 41.0% | 0.319 | 50.4% | 0.499 |
+
+*(4 buckets: `epistemic` = `did_not_understand` + `needs_research`; `alignment`
+= `different_pov` + `scope_or_focus`; `trust_risk` = `distrust_or_error` +
+`risk_or_safety`; `progress` = `ready_to_advance` + `priority_shift`. Friction
+= first three buckets vs. `progress`.)*
+
+Per-class F1 (`situation` vs. `jev_before` vs. `jev+profile`):
+
+| Why | Support | `situation` F1 | `jev_before` F1 | `jev+profile` F1 |
+|---|---:|---:|---:|---:|
+| `ready_to_advance` | 626 | 0.499 | 0.449 | 0.492 |
+| `needs_research` | 267 | 0.350 | 0.341 | 0.346 |
+| `distrust_or_error` | 348 | 0.238 | **0.324** | 0.285 |
+| `risk_or_safety` | 162 | 0.012 | **0.300** | 0.298 |
+| `different_pov` | 148 | 0.092 | **0.263** | 0.038 |
+| `scope_or_focus` | 111 | 0.058 | **0.148** | 0.048 |
+| `did_not_understand` | 75 | 0.000 | **0.063** | 0.022 |
+| `priority_shift` | 41 | 0.000 | 0.030 | 0.045 |
+
+### What v2 Proved
+
+1. **Offer-free decision drivers have real pre-reply predictive signal.**
+   Unlike v1, `jev_before` beats every baseline across Friction F1 (`0.643` vs.
+   `0.483` Naive Bayes / `0.000` base), 4-bucket Macro-F1 (`0.382` vs. `0.312`
+   / `0.136`), and 8-class Macro-F1 (`0.240` vs. `0.156` / `0.065`).
+2. **Aggregate frequency profiles hurt minority-class recall.** Passing raw
+   historical percentages (`jev+profile`) nudged raw accuracy up (`34.3% →
+   36.7%`) by pulling predictions toward `ready_to_advance`, which collapsed
+   `different_pov` F1 (`0.263 → 0.038`) and `scope_or_focus` F1 (`0.148 →
+   0.048`). Personalization needs **concrete learned preferences and
+   constraints**, not raw class base rates.
+
+## Decision Provider Layer (TypeSafe & OpenRouter)
+
+To decouple structured decision calls from a single billing account and allow
+future providers to be added cleanly, we added a pluggable provider layer in
+`pkg/inference/decision_provider.go`:
+- `ChoiceClient` and `DecisionProvider` interfaces with a shared base
+  (`baseDecisionProvider` + `systemOneClient`).
+- Built-in providers with static supported model lists:
+  - **`typesafe`** (`https://api.typesafe.ai/v1/systemone`, model `jev-1.14.0`)
+  - **`openrouter`** (`https://openrouter.ai/api/alpha/decisions`, model `typesafe/jev-1.14`)
+- Wired into `pkg/skills`, `internal/evaluation`, the Settings UI
+  (`Evaluation → Step labels` with Provider + Model selectors and separate
+  mode-`0600` key files), `experiments/decisions`, and `README.md`.
 
 ## Next
 
-From `experiments/decisions/TODO.md`:
-- **Update the themes from the data each pass.** A generative model would
-  propose themes from sentences Jev puts in `other`, split and merge themes,
-  and rename them as their evidence drifts. Themes get versions, so old
-  assignments can be re-run.
-- **Better goal tree.** Have Jev judge whether a message continues, narrows,
-  branches or leaves the current thread. Use the agent's files and commands, and
-  mark threads as closed.
-
-Further ideas this experiment points to:
-- Turn test 2 into a product feature: before an agent proposes a step, retrieve
-  the person's established whys for that context and have the proposal address
-  them.
-- Add contradiction evidence for stated whys: an offer that goes against a why
-  but is taken without pushback counts against it.
-- Hand-label a sample of 200 decisions to measure label accuracy before trusting
-  small lifts.
+- **Hand-label ~100–200 held-out v2 turns** to measure Jev label accuracy
+  independently of the same model family.
+- **Extract concrete preferences/constraints** from `different_pov`,
+  `risk_or_safety`, and `scope_or_focus` turns and test whether retrieving
+  those beats `jev_before` (unlike raw frequency profiles).
+- **Dynamic themes & better goal tree** (from `experiments/decisions/TODO.md`):
+  update stated themes from `other` each pass and use Jev + agent files/commands
+  to track open/closed threads.

@@ -12,11 +12,15 @@ import (
 )
 
 // Step outcomes can come from a model instead of the word lists in
-// outcome.go. Set DIRECTION_CLASSIFIER=llm and TYPESAFE_API_KEY to label
-// each step with TypeSafe's Jev. Anything else uses the word lists.
+// outcome.go. Set DIRECTION_CLASSIFIER=llm and an API key for the chosen
+// provider (DIRECTION_PROVIDER=typesafe with TYPESAFE_API_KEY, or
+// DIRECTION_PROVIDER=openrouter with OPENROUTER_API_KEY) to label each step
+// with Jev. Anything else uses the word lists.
 const (
 	DirectionClassifierEnv = "DIRECTION_CLASSIFIER"
+	DirectionProviderEnv   = "DIRECTION_PROVIDER"
 	TypesafeKeyEnv         = "TYPESAFE_API_KEY"
+	OpenRouterKeyEnv       = "OPENROUTER_API_KEY"
 )
 
 // Utterance is one spoken turn sent to a Labeller.
@@ -32,21 +36,41 @@ type Labeller interface {
 }
 
 // LabellerFromEnv returns a Jev labeller when DIRECTION_CLASSIFIER is "llm"
-// and TYPESAFE_API_KEY is set, and nil otherwise.
+// and a supported provider's API key is set, and nil otherwise.
 func LabellerFromEnv() Labeller {
 	if !strings.EqualFold(strings.TrimSpace(os.Getenv(DirectionClassifierEnv)), "llm") {
 		return nil
 	}
-	key := strings.TrimSpace(os.Getenv(TypesafeKeyEnv))
+	providerID := strings.ToLower(strings.TrimSpace(os.Getenv(DirectionProviderEnv)))
+	if providerID == "" {
+		if strings.TrimSpace(os.Getenv(TypesafeKeyEnv)) != "" {
+			providerID = inference.ProviderTypesafe
+		} else if strings.TrimSpace(os.Getenv(OpenRouterKeyEnv)) != "" {
+			providerID = inference.ProviderOpenRouter
+		} else {
+			return nil
+		}
+	}
+	p, ok := inference.LookupDecisionProvider(providerID)
+	if !ok {
+		return nil
+	}
+	key := strings.TrimSpace(os.Getenv(p.EnvKey()))
 	if key == "" {
 		return nil
 	}
-	return JevLabeller{Client: inference.Jev{APIKey: key}}
+	l := JevLabeller{Provider: p.NewClient(key, "")}
+	if p.ID() == inference.ProviderTypesafe {
+		l.Client = inference.Jev{APIKey: key, Model: p.DefaultModel()}
+	}
+	return l
 }
 
-// JevLabeller labels with one Jev choice question per step.
+// JevLabeller labels with one structured decision choice question per step.
+// Provider takes precedence when set; otherwise Client (TypeSafe direct) is used.
 type JevLabeller struct {
-	Client inference.Jev
+	Client   inference.Jev
+	Provider inference.ChoiceClient
 }
 
 const labelInstructions = "The state is a conversation between a person and their coding agent, oldest first. " +
@@ -82,7 +106,11 @@ var labelCriteria = map[string]string{
 
 // Label implements Labeller. An issue answer is returned as neutral.
 func (l JevLabeller) Label(ctx context.Context, history []Utterance) (string, error) {
-	ans, err := l.Client.Choice(ctx, transcript(history), labelInstructions, labelCriteria)
+	client := l.Provider
+	if client == nil {
+		client = l.Client
+	}
+	ans, err := client.Choice(ctx, transcript(history), labelInstructions, labelCriteria)
 	if err != nil {
 		return "", err
 	}

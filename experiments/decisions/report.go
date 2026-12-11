@@ -322,6 +322,12 @@ func report(db *sql.DB, path string) error {
 		c.Conf = a / (a + b)
 		c.ConfPct = int(math.Round(100 * c.Conf))
 		c.Sessions = a + b - 2
+		if c.Source == "revealed" {
+			var evCount int
+			if db.QueryRow(`SELECT COUNT(*) FROM evidence WHERE hypothesis_id = ? AND direction != 0`, id).Scan(&evCount) == nil && evCount > 0 {
+				c.Sessions = float64(evCount)
+			}
+		}
 		c.First, c.Last = month(c.First), month(c.Last)
 		c.Promote = strings.Contains(c.Scope, "promote")
 		var pts []point
@@ -575,7 +581,12 @@ func matrix(seqs map[int64][]string) ([][]cell, []string) {
 // predict compares a base-rate guess with a table of P(take | offer kind,
 // current intent) learned from earlier decisions.
 func predict(ds []*dstep) (float64, float64, int) {
-	sorted := append([]*dstep(nil), ds...)
+	var sorted []*dstep
+	for _, s := range ds {
+		if s.at != "" {
+			sorted = append(sorted, s)
+		}
+	}
 	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].at < sorted[j].at })
 	cut := len(sorted) * 7 / 10
 	train, test := sorted[:cut], sorted[cut:]

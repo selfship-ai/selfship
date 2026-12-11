@@ -4,12 +4,8 @@ import (
 	"database/sql"
 	"fmt"
 	"math"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
-
-	"github.com/selfship-ai/selfship/pkg/inference"
 )
 
 // Experiment v2 predictive test:
@@ -229,11 +225,10 @@ const v2PredBaseInstr = "Below is the state of a coding session right after an A
 	"Predict the primary underlying REASON that will drive the human's next steering decision."
 
 func v2Test(db *sql.DB, home string) error {
-	key, err := os.ReadFile(filepath.Join(home, ".selfship", "sship-oss", "typesafe_key"))
+	jev, err := loadDecisionClient()
 	if err != nil {
-		return fmt.Errorf("read typesafe key: %w", err)
+		return err
 	}
-	jev := inference.Jev{APIKey: strings.TrimSpace(string(key))}
 
 	// Load all steps for pre-state reconstruction.
 	allSteps, err := loadV2Steps(db)

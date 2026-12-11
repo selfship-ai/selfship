@@ -130,7 +130,7 @@ type sessionMeta struct {
 
 func loadSessions(src *sql.DB) (map[string]sessionMeta, error) {
 	rows, err := src.Query(`SELECT tool, session_id, COALESCE(workspace, ''),
-		COALESCE(created_at, last_updated_at, ingested_at, '') FROM sessions`)
+		COALESCE(NULLIF(created_at, ''), NULLIF(last_updated_at, ''), NULLIF(ingested_at, ''), '') FROM sessions`)
 	if err != nil {
 		return nil, fmt.Errorf("read sessions: %w", err)
 	}
@@ -230,7 +230,7 @@ func modulesOf(repo string, files []string) []string {
 }
 
 var (
-	offerLead  = regexp.MustCompile(`(?i)^(?:[-*•]\s*|\d+[.)]\s*)?(?:\*\*)?(want me to|should i|shall i|would you like (?:me )?to|do you want (?:me )?to|i can (?:also )?|i could (?:also )?|if you(?:'d| would)? (?:want|like)|happy to|let me know if you(?:'d)? (?:want|like)|next,? i(?:'d| would| could| can)|i'd suggest|i recommend|i'd recommend|you (?:may|might) want to|want to |ready to )`)
+	offerLead  = regexp.MustCompile(`(?i)^(?:[-*•]\s*|\d+[.)]\s*)?(?:\*\*)?(want me to|should i|shall i|shall we|would you like (?:me )?to|do you want (?:me )?to|i can (?:also )?|i could (?:also )?|we can (?:also )?|we could (?:also )?|if you(?:'d| would)? (?:want|like)|happy to|let me know if you(?:'d)? (?:want|like)|next,? (?:i|we)(?:'d| would| could| can)|i'd suggest|i recommend|i'd recommend|you (?:may|might) want to|want to |ready to |ready when |say the word|let's |go ahead and )`)
 	nextHeader = regexp.MustCompile(`(?i)^(?:#+\s*|\*\*)?(next steps?|follow[- ]ups?|suggested next|possible next|options|what's next|recommended next|remaining|todo|to do)\b`)
 	listItem   = regexp.MustCompile(`^\s*(?:[-*•]|\d+[.)])\s+(.+)$`)
 )

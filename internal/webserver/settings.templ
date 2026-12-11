@@ -25,7 +25,7 @@ templ settingsPageView(page settingsPage) {
 							<span>{ page.Error }</span>
 						</div>
 					}
-					<form id="settings-form" method="post" action="/settings" class="settings-form" data-agents={ page.AgentsJSON } data-custom-command={ customCommand(page) } data-custom-args={ customArgs(page) }>
+					<form id="settings-form" method="post" action="/settings" class="settings-form" data-agents={ page.AgentsJSON } data-label-providers={ page.LabelProvidersJSON } data-custom-command={ customCommand(page) } data-custom-args={ customArgs(page) }>
 						<section class="settings-section" id="settings-service">
 							<h2 class="settings-section-title">Service</h2>
 							<div class="settings-card">
@@ -231,21 +231,41 @@ templ settingsPageView(page settingsPage) {
 								<div class="settings-card-intro">
 									<h3 class="settings-card-title">Step labels</h3>
 									<p class="settings-card-desc">{ page.LabelsStatus }</p>
-									<p class="settings-card-desc">Skill discovery labels each step of a chat by your next message: corrected, success, or neutral. Word lists run on this machine and miss most corrections. TypeSafe's Jev model reads what you and the agent said in that chat, without tool calls and with common secret formats removed, and catches far more of them.</p>
+									<p class="settings-card-desc">Skill discovery labels each step of a chat by your next message: corrected, success, or neutral. Word lists run on this machine and miss most corrections. Jev reads what you and the agent said in that chat, without tool calls and with common secret formats removed, and catches far more of them. Calls can go directly to TypeSafe or through OpenRouter.</p>
 								</div>
 								<div class="settings-fields">
 									<label class="settings-field">
 										<span class="settings-field-label">Label steps with</span>
-										<select class="settings-control settings-control--select" name="labels_classifier">
+										<select class="settings-control settings-control--select" name="labels_classifier" id="labels-classifier">
 											<option value="words" selected?={ page.Labels.Classifier != "llm" }>Word lists</option>
-											<option value="llm" selected?={ page.Labels.Classifier == "llm" }>TypeSafe Jev</option>
+											<option value="llm" selected?={ page.Labels.Classifier == "llm" }>Jev (LLM)</option>
 										</select>
 									</label>
-									<label class="settings-field">
-										<span class="settings-field-label">TypeSafe API key</span>
-										<input class="settings-control" type="password" name="typesafe_key" autocomplete="off" placeholder={ typesafeKeyPlaceholder(page) }/>
+									<label class="settings-field" id="labels-provider-field">
+										<span class="settings-field-label">Provider</span>
+										<select class="settings-control settings-control--select" name="labels_provider" id="labels-provider">
+											for _, p := range page.LabelProviders {
+												<option value={ p.ID } selected?={ page.Labels.Provider == p.ID }>{ p.Name }</option>
+											}
+										</select>
 									</label>
-									<p class="settings-hint">The key is stored in ~/.selfship/sship-oss/typesafe_key, not in config.yml. With Jev on, chat text is sent to TypeSafe.</p>
+									<label class="settings-field" id="labels-model-field">
+										<span class="settings-field-label">Model</span>
+										<select class="settings-control settings-control--select" name="labels_model" id="labels-model">
+											for _, p := range page.LabelProviders {
+												if page.Labels.Provider == p.ID {
+													for _, m := range p.Models {
+														<option value={ m.ID } selected?={ page.Labels.Model == m.ID }>{ m.Name } ({ m.ID })</option>
+													}
+												}
+											}
+										</select>
+									</label>
+									<label class="settings-field" id="labels-key-field">
+										<span class="settings-field-label" id="labels-key-name">{ labelProviderName(page.Labels.Provider) } API key</span>
+										<input class="settings-control" type="password" name="labels_key" id="labels-key" autocomplete="off" placeholder={ labelKeyPlaceholder(page) }/>
+									</label>
+									<p class="settings-hint" id="labels-key-hint">Stored in { labelKeyFile(page.Labels.Provider) }, not in config.yml. With Jev on, redacted chat text is sent to { labelProviderName(page.Labels.Provider) }.</p>
 								</div>
 							</div>
 						</section>

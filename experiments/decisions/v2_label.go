@@ -4,8 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -167,7 +165,7 @@ func cachedV2(db *sql.DB, q, state, instr string) (string, float64) {
 	return c, conf
 }
 
-func runJobsV2(db *sql.DB, jev inference.Jev, all []job, workers int) error {
+func runJobsV2(db *sql.DB, jev inference.ChoiceClient, all []job, workers int) error {
 	var jobs []job
 	seen := map[string]bool{}
 	for _, j := range all {
@@ -243,11 +241,10 @@ func v2Label(db *sql.DB, home string) error {
 	if _, err := db.Exec(v2TurnsSchema); err != nil {
 		return err
 	}
-	key, err := os.ReadFile(filepath.Join(home, ".selfship", "sship-oss", "typesafe_key"))
+	jev, err := loadDecisionClient()
 	if err != nil {
-		return fmt.Errorf("read typesafe key: %w", err)
+		return err
 	}
-	jev := inference.Jev{APIKey: strings.TrimSpace(string(key))}
 	steps, err := loadV2Steps(db)
 	if err != nil {
 		return err

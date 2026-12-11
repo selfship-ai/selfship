@@ -112,3 +112,65 @@ func TestSettingsSavesStepLabels(t *testing.T) {
 		t.Fatal("settings page does not show step labels correctly")
 	}
 }
+
+func TestSettingsSavesOpenRouterStepLabels(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv(skills.DirectionClassifierEnv, "")
+	t.Setenv(skills.DirectionProviderEnv, "")
+	t.Setenv(skills.TypesafeKeyEnv, "")
+	t.Setenv(skills.OpenRouterKeyEnv, "")
+	prev := checkLabelKey
+	checkLabelKey = func(_ context.Context, providerID, key, model string) error {
+		if providerID != "openrouter" || model != "typesafe/jev-1.14" {
+			t.Errorf("unexpected checkLabelKey(%q, %q, %q)", providerID, key, model)
+		}
+		if key == "or-bad" {
+			return errString("OpenRouter rejected this API key.")
+		}
+		return nil
+	}
+	t.Cleanup(func() { checkLabelKey = prev })
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	h := New("127.0.0.1:0", store, nil, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler()
+
+	if rec := postSettings(t, h, withEndpoint(url.Values{
+		"labels_classifier": {"llm"},
+		"labels_provider":   {"openrouter"},
+		"labels_model":      {"typesafe/jev-1.14"},
+		"labels_key":        {"or-bad"},
+	})); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "OpenRouter rejected") {
+		t.Fatalf("bad openrouter key: status %d", rec.Code)
+	}
+	if rec := postSettings(t, h, withEndpoint(url.Values{
+		"labels_classifier": {"llm"},
+		"labels_provider":   {"openrouter"},
+		"labels_model":      {"typesafe/jev-1.14"},
+		"labels_key":        {"sk-or-good"},
+	})); rec.Code != http.StatusSeeOther {
+		t.Fatalf("good openrouter key: status %d: %s", rec.Code, rec.Body.String())
+	}
+	info, err := os.Stat(evaluation.OpenRouterKeyFile())
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("openrouter key file %v err %v, want 0600", info, err)
+	}
+	cfg, _ := os.ReadFile(evaluation.ConfigPath())
+	if strings.Contains(string(cfg), "sk-or-good") || !strings.Contains(string(cfg), "provider: openrouter") || !strings.Contains(string(cfg), "model: typesafe/jev-1.14") {
+		t.Fatalf("config.yml = %s", cfg)
+	}
+	if evaluation.StepLabeller() == nil {
+		t.Fatal("expected StepLabeller for openrouter")
+	}
+
+	page := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	req.RemoteAddr = "127.0.0.1:9"
+	h.ServeHTTP(page, req)
+	body := page.Body.String()
+	if !strings.Contains(body, "OpenRouter") || !strings.Contains(body, "typesafe/jev-1.14") || !strings.Contains(body, "Using Jev via OpenRouter") {
+		t.Fatalf("settings page missing OpenRouter UI state")
+	}
+}

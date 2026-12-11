@@ -7,13 +7,13 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/selfship-ai/selfship/internal/evaluation"
 	"github.com/selfship-ai/selfship/pkg/inference"
 )
 
@@ -102,12 +102,20 @@ type job struct {
 	criteria map[string]string
 }
 
-func label(db *sql.DB, home string) error {
-	key, err := os.ReadFile(filepath.Join(home, ".selfship", "sship-oss", "typesafe_key"))
+func loadDecisionClient() (inference.ChoiceClient, error) {
+	client, choice, err := evaluation.DecisionClient(evaluation.ConfigPath())
 	if err != nil {
-		return fmt.Errorf("read typesafe key: %w", err)
+		return nil, err
 	}
-	jev := inference.Jev{APIKey: strings.TrimSpace(string(key))}
+	fmt.Printf("provider: %s (model: %s)\n", choice.Provider, choice.Model)
+	return client, nil
+}
+
+func label(db *sql.DB, home string) error {
+	jev, err := loadDecisionClient()
+	if err != nil {
+		return err
+	}
 	only := ""
 	if len(os.Args) > 2 {
 		only = os.Args[2]
@@ -183,7 +191,7 @@ func label(db *sql.DB, home string) error {
 		}
 		state := "[Agent, end of reply]\n" + closing + "\n\n[Person, next message]\n" + tail(s.next, 2000)
 		r := cached(db, respQ, state)
-		if r == "redirect" || r == "decline" || r == "modify" || r == "correct" {
+		if r == "redirect" || r == "decline" || r == "correct" {
 			jobs = append(jobs, mk(whyQ, state, whyInstr, whyCriteria))
 		}
 	}
@@ -212,7 +220,7 @@ func cachedConf(db *sql.DB, q, state string) float64 {
 	return c
 }
 
-func runJobs(db *sql.DB, jev inference.Jev, all []job) error {
+func runJobs(db *sql.DB, jev inference.ChoiceClient, all []job) error {
 	var jobs []job
 	seen := map[string]bool{}
 	for _, j := range all {
@@ -273,20 +281,28 @@ func runJobs(db *sql.DB, jev inference.Jev, all []job) error {
 }
 
 // reasonSentences picks sentences of a person's message that carry a reason
-// marker, skipping pasted logs and code.
+// marker, skipping pasted logs and fenced code blocks while keeping technical
+// sentences that mention inline code spans.
 func reasonSentences(msg string) []string {
-	// Long messages are mostly pasted prompts, logs or agent output.
-	// Markdown bold and headings mark agent output pasted back in.
-	if len(msg) > 2000 || strings.Count(msg, "\n") > 40 || strings.Contains(msg, "```") ||
-		strings.Contains(msg, "**") || strings.Contains(msg, "\n#") {
+	// Very long messages are usually pasted prompts, logs or agent output.
+	if len(msg) > 4000 || strings.Count(msg, "\n") > 80 {
 		return nil
 	}
 	var out []string
+	inFence := false
 	for _, line := range strings.Split(msg, "\n") {
-		for _, s := range splitSentences(line) {
+		trim := strings.TrimSpace(line)
+		if strings.HasPrefix(trim, "```") {
+			inFence = !inFence
+			continue
+		}
+		if inFence || trim == "" || strings.HasPrefix(trim, "#") || strings.HasPrefix(trim, ">") {
+			continue
+		}
+		for _, s := range splitSentences(trim) {
 			s = strings.TrimSpace(s)
 			n := len([]rune(s))
-			if n < 25 || n > 400 || !reasonMarker.MatchString(s) || strings.Count(s, "`") >= 2 ||
+			if n < 25 || n > 400 || !reasonMarker.MatchString(s) || strings.Count(s, "`") > 8 ||
 				strings.HasPrefix(s, "CRITICAL") || strings.Contains(s, "/private/") {
 				continue
 			}

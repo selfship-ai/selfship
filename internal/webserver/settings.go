@@ -31,9 +31,11 @@ type settingsPage struct {
 	Custom        bool
 	SelectedModel string
 	CanRefresh    bool
-	UpdateStatus  string
-	Labels        evaluation.LabelChoice
-	LabelsStatus  string
+	UpdateStatus       string
+	Labels             evaluation.LabelChoice
+	LabelsStatus       string
+	LabelProviders     []settingsLabelProvider
+	LabelProvidersJSON string
 }
 
 type settingsTool struct {
@@ -435,6 +437,7 @@ func (s *Server) composeSettings(doc config.Document, current evaluation.Setting
 	}
 	page.Labels, _ = evaluation.CurrentLabels(evaluation.ConfigPath())
 	page.LabelsStatus = labelsStatus(page.Labels)
+	page.LabelProviders, page.LabelProvidersJSON = labelProvidersView(page.Labels)
 	shown := append([]config.ToolConfig(nil), doc.Tools...)
 	sort.SliceStable(shown, func(i, j int) bool {
 		ri, oki := toolRank(shown[i].Name)

@@ -2,11 +2,6 @@ package main
 
 import (
 	"database/sql"
-	"os"
-	"path/filepath"
-	"strings"
-
-	"github.com/selfship-ai/selfship/pkg/inference"
 )
 
 // Candidate whys. In the full design a generative model proposes these from
@@ -73,11 +68,10 @@ func themeOf(key string) theme {
 
 // labelThemes assigns every reason sentence with a layer to a theme.
 func labelThemes(db *sql.DB, home string) error {
-	key, err := os.ReadFile(filepath.Join(home, ".selfship", "sship-oss", "typesafe_key"))
+	jev, err := loadDecisionClient()
 	if err != nil {
 		return err
 	}
-	jev := inference.Jev{APIKey: strings.TrimSpace(string(key))}
 	rows, err := db.Query(`SELECT user_text FROM steps WHERE user_text != ''`)
 	if err != nil {
 		return err

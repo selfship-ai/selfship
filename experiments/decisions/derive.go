@@ -346,54 +346,69 @@ func revealed(steps []*dstep) []*hyp {
 	}
 	var out []*hyp
 
-	// 1. Offer kind → take or pass. Claim direction from the overall rate.
+	// 1. Offer kind → take or pass. Pick claim direction from the first 30%
+	// (warmup) and evaluate out-of-sample on the remaining 70% to avoid
+	// in-sample snooping.
 	kinds := []string{"ship", "verify", "extend", "fix", "cleanup", "explore", "choose"}
 	for _, k := range kinds {
-		var t, n int
+		var matching []*dstep
 		for _, s := range decided {
-			if s.offer == k {
-				n++
-				if taken(s.response) {
-					t++
-				}
+			if s.offer == k && s.at != "" {
+				matching = append(matching, s)
 			}
 		}
-		if n < 10 {
+		if len(matching) < 15 {
 			continue
 		}
-		takes := float64(t)/float64(n) >= 0.5
+		cut := len(matching) * 3 / 10
+		if cut < 5 {
+			cut = 5
+		}
+		var t int
+		for _, s := range matching[:cut] {
+			if taken(s.response) {
+				t++
+			}
+		}
+		takes := float64(t)/float64(cut) >= 0.5
 		claim := fmt.Sprintf("Usually takes the agent's offer to %s", kindText[k])
 		if !takes {
 			claim = fmt.Sprintf("Usually passes on the agent's offer to %s and steers elsewhere", kindText[k])
 		}
 		out = append(out, scoped("offer-"+k, claim, fmt.Sprintf("offer=%s → %s", k, map[bool]string{true: "taken", false: "passed"}[takes]),
-			decided, func(s *dstep) bool { return s.offer == k }, func(s *dstep) bool { return taken(s.response) == takes })...)
+			matching[cut:], func(s *dstep) bool { return true }, func(s *dstep) bool { return taken(s.response) == takes })...)
 	}
 
-	// 2. Why offers are passed over: one claim per reason that is common.
+	// 2. Why offers are passed over: pick top reason on the first 30% warmup,
+	// evaluate on the remaining 70%.
 	var passed []*dstep
 	for _, s := range decided {
-		if s.whyNot != "" && (s.response == "redirect" || s.response == "decline" || s.response == "correct") {
+		if s.at != "" && s.whyNot != "" && (s.response == "redirect" || s.response == "decline" || s.response == "correct") {
 			passed = append(passed, s)
 		}
 	}
 	for _, k := range kinds {
-		counts := map[string]int{}
-		n := 0
+		var matching []*dstep
 		for _, s := range passed {
 			if s.offer == k {
-				counts[s.whyNot]++
-				n++
+				matching = append(matching, s)
 			}
 		}
-		if n < 8 {
+		if len(matching) < 12 {
 			continue
 		}
-		top := argmax(counts)
-		why := top
+		cut := len(matching) * 3 / 10
+		if cut < 4 {
+			cut = 4
+		}
+		counts := map[string]int{}
+		for _, s := range matching[:cut] {
+			counts[s.whyNot]++
+		}
+		why := argmax(counts)
 		out = append(out, scoped("why-"+k, fmt.Sprintf("Passes on offers to %s mainly because %s", kindText[k], whyText[why]),
 			fmt.Sprintf("offer=%s passed → why=%s", k, why),
-			passed, func(s *dstep) bool { return s.offer == k }, func(s *dstep) bool { return s.whyNot == why })...)
+			matching[cut:], func(s *dstep) bool { return true }, func(s *dstep) bool { return s.whyNot == why })...)
 	}
 
 	// 3. State that changes the choice.
@@ -417,27 +432,21 @@ func revealed(steps []*dstep) []*hyp {
 		func(s *dstep) bool { return s.depth >= 3 }, true)
 
 	// 4. Ship steps are done by asking, not by accepting offers: compare.
-	var shipAsk, shipOffer int
-	for _, s := range steps {
-		if s.intent == "ship" {
-			shipAsk++
-		}
-		if s.offer == "ship" && taken(s.response) {
-			shipOffer++
-		}
-	}
+	// Avoid double-counting when the user's reply accepting a ship offer
+	// is itself labelled intent="ship" on the next step.
 	h := &hyp{id: "ship-self", layer: 3, scope: "person", source: "revealed",
 		claim:    "Ships (commit, push, PR, deploy) on their own word, rarely by accepting an agent's offer",
 		predicts: "ship happens via the person's request, not an accepted offer"}
 	for _, s := range steps {
-		if s.intent == "ship" {
+		p := prevOf[s.id]
+		wasAcceptedShipOffer := p != nil && p.offer == "ship" && taken(p.response)
+		if s.intent == "ship" && !wasAcceptedShipOffer {
 			h.add(ev{ref: ref(s), kind: "revealed_choice", dir: 1, weight: 0.5, quote: clip(s.user, 140), at: s.at})
 		}
 		if s.offer == "ship" && taken(s.response) {
 			h.add(ev{ref: ref(s), kind: "revealed_choice", dir: -1, weight: 0.5, quote: clip(s.next, 140), at: s.at})
 		}
 	}
-	_ = shipAsk + shipOffer
 	out = append(out, h)
 	return out
 }
