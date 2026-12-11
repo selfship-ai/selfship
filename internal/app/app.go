@@ -50,6 +50,9 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	_ = os.MkdirAll(apphome.In(home, "spool"), 0o755)
 
 	g, ctx := errgroup.WithContext(ctx)
+	// Step labels follow Settings (config.yml and the TypeSafe key file); the
+	// boot service does not see shell variables.
+	skills.SetLabeller(evaluation.StepLabeller)
 	g.Go(func() error {
 		skills.Loop(ctx, store, evaluation.NewClient(), logger.With("component", "skills"))
 		return nil

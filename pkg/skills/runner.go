@@ -51,6 +51,20 @@ var runMu sync.Mutex
 // clock stamps when a pass writes its result. Tests replace it.
 var clock = time.Now
 
+// outcomeLabeller picks the step labeller for a pass; nil means the word
+// lists. SetLabeller and tests replace it.
+var outcomeLabeller = LabellerFromEnv
+
+// SetLabeller sets how each pass picks its step labeller. f is called at the
+// start of every pass, so a changed setting applies to the next one; it
+// returns nil for the word lists. Without it, passes use LabellerFromEnv.
+func SetLabeller(f func() Labeller) {
+	if f == nil {
+		f = LabellerFromEnv
+	}
+	outcomeLabeller = f
+}
+
 // installed lists the person's installed skills. Tests replace it.
 var installed = func() []InstalledSkill {
 	home, err := os.UserHomeDir()
@@ -72,6 +86,12 @@ func runOnce(ctx context.Context, store *storage.Store, model inference.Client, 
 		}
 		return
 	}
+	if l := rep.labels; l.Labelled > 0 || l.Fallback > 0 {
+		logger.Info("step labels", "labeller", "jev", "labelled", l.Labelled, "fallback", l.Fallback)
+		if l.LastErr != nil {
+			logger.Warn("step labels fell back to word lists", "steps", l.Fallback, "error", l.LastErr)
+		}
+	}
 	if rep.judged > 0 {
 		logger.Info("skill review complete", "reviewed", rep.judged, "removed", rep.removed)
 	}
@@ -92,6 +112,7 @@ func runOnce(ctx context.Context, store *storage.Store, model inference.Client, 
 
 // report says what one pass did, for the log.
 type report struct {
+	labels   LabelStats
 	ran      bool
 	status   string // "ok" or "partial"
 	mode     string // "full" or "incremental"
@@ -174,6 +195,14 @@ func pass(ctx context.Context, store *storage.Store, model inference.Client, now
 	}
 	if err := store.MarkSkillRunStarted(clock()); err != nil {
 		return rep, fail(store, run, seenSeq, now, err)
+	}
+	if l := outcomeLabeller(); l != nil {
+		var st LabelStats
+		taken, st, err = labelTaken(ctx, l, dialogues, taken, rest)
+		rep.labels = st
+		if err != nil {
+			return rep, err
+		}
 	}
 	in := Input{
 		Dialogues: taken,
@@ -352,7 +381,7 @@ func storedProposals(store *storage.Store) ([]Proposal, error) {
 			Key: row.Key, Title: row.Title, Body: row.Body, Evidence: row.Evidence,
 			Status: row.Status, Edited: row.Edited,
 			Succeeded: row.Succeeded, Corrected: row.Corrected,
-			Verdict: row.Verdict, VerdictReason: row.VerdictReason,
+			Verdict: row.Verdict, VerdictReason: row.VerdictReason, Sessions: row.Sessions,
 		}
 	}
 	return out, nil
@@ -365,7 +394,7 @@ func toStored(items []Proposal) []storage.SkillProposal {
 			Key: item.Key, Title: item.Title, Body: item.Body, Evidence: item.Evidence,
 			Status: item.Status, Edited: item.Edited,
 			Succeeded: item.Succeeded, Corrected: item.Corrected,
-			Verdict: item.Verdict, VerdictReason: item.VerdictReason,
+			Verdict: item.Verdict, VerdictReason: item.VerdictReason, Sessions: item.Sessions,
 		}
 	}
 	return out

@@ -5,7 +5,7 @@ import (
 )
 
 // legacyMessageBackfillVersion is recorded by backfillLegacyMessages, not by the
-// SQL list below. The next SQL migration is 16.
+// SQL list below. The next SQL migration is 17.
 const legacyMessageBackfillVersion = 9
 
 // migrations are applied in order. Each version runs once inside a transaction.
@@ -424,6 +424,9 @@ ALTER TABLE skill_proposals ADD COLUMN corrected_steps INTEGER NOT NULL DEFAULT 
 	{15, "skill_verdicts", `
 ALTER TABLE skill_proposals ADD COLUMN verdict TEXT NOT NULL DEFAULT '';
 ALTER TABLE skill_proposals ADD COLUMN verdict_reason TEXT NOT NULL DEFAULT '';
+`},
+	{16, "skill_cited_sessions", `
+ALTER TABLE skill_proposals ADD COLUMN sessions TEXT NOT NULL DEFAULT '[]';
 `},
 }
 

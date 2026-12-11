@@ -32,6 +32,8 @@ type settingsPage struct {
 	SelectedModel string
 	CanRefresh    bool
 	UpdateStatus  string
+	Labels        evaluation.LabelChoice
+	LabelsStatus  string
 }
 
 type settingsTool struct {
@@ -74,6 +76,11 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	}
 	nextDoc, docErr := documentFromForm(r, currentDoc)
 	next, key, agentKey, evalErr := evaluationFromForm(r, s.sessionModels())
+	labels, labelsErr := labelsFromForm(r)
+	if labelsErr != nil {
+		s.rejectSettings(w, r, nextDoc, next, labelsErr.Error())
+		return
+	}
 	if docErr != nil {
 		s.rejectSettings(w, r, nextDoc, next, docErr.Error())
 		return
@@ -84,6 +91,10 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		// choice must not throw away an address, tool, or switch the user changed.
 		if _, ok := formValue(r, "webserver_addr"); ok {
 			if err := config.SaveDocument(path, nextDoc, nil); err != nil {
+				s.rejectSettings(w, r, nextDoc, next, err.Error())
+				return
+			}
+			if err := labels.save(); err != nil {
 				s.rejectSettings(w, r, nextDoc, next, err.Error())
 				return
 			}
@@ -139,6 +150,10 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 			restore()
 		}
 		s.rejectSettings(w, r, nextDoc, next, err.Error())
+		return
+	}
+	if err := labels.save(); err != nil {
+		s.rejectSettings(w, r, nextDoc, next, "Other settings were saved. Step labels were not: "+err.Error())
 		return
 	}
 	http.Redirect(w, r, "/settings?saved=1", http.StatusSeeOther)
@@ -418,6 +433,8 @@ func (s *Server) composeSettings(doc config.Document, current evaluation.Setting
 		KeySaved:     evaluation.KeySaved(current.OpenAI.APIKeyFile) || evaluation.KeySaved(evaluation.DefaultKeyFile()),
 		UpdateStatus: updateStatus(),
 	}
+	page.Labels, _ = evaluation.CurrentLabels(evaluation.ConfigPath())
+	page.LabelsStatus = labelsStatus(page.Labels)
 	shown := append([]config.ToolConfig(nil), doc.Tools...)
 	sort.SliceStable(shown, func(i, j int) bool {
 		ri, oki := toolRank(shown[i].Name)
