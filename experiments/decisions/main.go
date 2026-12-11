@@ -88,6 +88,14 @@ func main() {
 		err = derive(out)
 	case "report":
 		err = report(out, filepath.Join(outDir, "report.html"))
+	case "v2-label":
+		err = v2Label(out, home)
+	case "v2-peek":
+		err = v2Peek(out)
+	case "v2-test":
+		err = v2Test(out, home)
+	case "v2-report":
+		err = v2Report(out, filepath.Join(outDir, "report_v2.html"))
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}
