@@ -181,3 +181,40 @@ refreshButton.addEventListener("click", refreshModels);
 document.querySelectorAll("input[name=mode]").forEach((input) => input.addEventListener("change", applyMode));
 fillModels();
 applyMode();
+
+const labelProviders = JSON.parse(form.dataset.labelProviders || "[]");
+const labelProviderSel = document.getElementById("labels-provider");
+const labelModelSel = document.getElementById("labels-model");
+const labelKeyName = document.getElementById("labels-key-name");
+const labelKeyInput = document.getElementById("labels-key");
+const labelKeyHint = document.getElementById("labels-key-hint");
+
+function fillLabelProvider() {
+  if (!labelProviderSel || !labelModelSel) return;
+  const id = labelProviderSel.value;
+  const p = labelProviders.find((item) => item.id === id);
+  if (!p) return;
+  const currentModel = labelModelSel.value;
+  labelModelSel.replaceChildren();
+  for (const m of p.models || []) {
+    const opt = document.createElement("option");
+    opt.value = m.id;
+    opt.textContent = m.name + " (" + m.id + ")";
+    if (m.id === currentModel) opt.selected = true;
+    labelModelSel.appendChild(opt);
+  }
+  if (labelKeyName) labelKeyName.textContent = p.name + " API key";
+  if (labelKeyInput) {
+    if (p.keyFromEnv) labelKeyInput.placeholder = "Set by " + p.envKey;
+    else if (p.keySaved) labelKeyInput.placeholder = "Saved · leave blank to keep";
+    else labelKeyInput.placeholder = "Needed for Jev";
+  }
+  if (labelKeyHint) {
+    labelKeyHint.textContent = "Stored in " + p.keyFile + ", not in config.yml. With Jev on, redacted chat text is sent to " + p.name + ".";
+  }
+}
+
+if (labelProviderSel) {
+  labelProviderSel.addEventListener("change", fillLabelProvider);
+  fillLabelProvider();
+}

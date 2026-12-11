@@ -95,7 +95,31 @@ The Skills page at `http://127.0.0.1:45117/skills` lists jobs Selfship saw you d
 
 Selfship reads what you asked, what the agent answered, and what the agent did: the commands it ran, the files it read and edited, and the calls that failed. Your next message decides how each step went. "No", "wait", or "still broken" marks it corrected. "Perfect", "works", "ship it", or "commit and push" marks it a success. Anything else is neutral.
 
-To have a model label steps instead of word lists, open Settings (`http://127.0.0.1:45117/settings`), choose **TypeSafe Jev** under **Step labels**, and paste a [TypeSafe](https://typesafe.ai) API key. Selfship checks the key with TypeSafe when you save, stores it in `~/.selfship/sship-oss/typesafe_key` (readable only by you, not in `config.yml`), and uses Jev from the next discovery pass. For each step, Selfship sends TypeSafe's Jev model what you and the agent said in that session up to your next message. It does not send tool calls, and it removes common secret formats. A step whose call fails falls back to the word lists. `DIRECTION_CLASSIFIER=llm` and `TYPESAFE_API_KEY` in the daemon's environment override these settings, for example under `selfship dev`.
+To have a model label steps instead of word lists, open Settings (`http://127.0.0.1:45117/settings`), choose **Jev (LLM)** under **Step labels**, pick a **Provider** (**TypeSafe** or **OpenRouter**) and **Model**, and paste that provider's API key. Selfship checks the key when you save, stores it in its own mode-0600 key file (never in `config.yml`), and uses Jev from the next discovery pass. For each step, Selfship sends what you and the agent said in that session up to your next message, without tool calls and with common secret formats removed. A step whose call fails falls back to the word lists. See [Decision providers](#decision-providers) below for supported providers, models, config keys, and environment overrides.
+
+### Decision providers
+
+Structured decision calls (step labels and decision experiments) use a pluggable provider layer (`pkg/inference`). Each provider exposes a static list of supported models.
+
+| Provider (`labels.provider`) | Endpoint | Supported models (`labels.model`) | Key file (mode `0600`) | Env variable |
+|---|---|---|---|---|
+| `typesafe` (default) | `https://api.typesafe.ai/v1/systemone` | `jev-1.14.0` (Jev 1.14) | `~/.selfship/sship-oss/typesafe_key` | `TYPESAFE_API_KEY` |
+| `openrouter` | `https://openrouter.ai/api/alpha/decisions` | `typesafe/jev-1.14` (Jev 1.14) | `~/.selfship/sship-oss/openrouter_key` | `OPENROUTER_API_KEY` |
+
+Configure in the local UI at `http://127.0.0.1:45117/settings` → **Evaluation** → **Step labels**, or in `~/.selfship/sship-oss/config.yml`:
+
+```yaml
+labels:
+  classifier: llm            # words | llm
+  provider: openrouter       # typesafe | openrouter
+  model: typesafe/jev-1.14   # optional; defaults to the provider's first model
+```
+
+Environment variables override `config.yml` and key files (useful under `selfship dev` or hosted deployments):
+
+- `DIRECTION_CLASSIFIER=llm` (or `words`)
+- `DIRECTION_PROVIDER=openrouter` (or `typesafe`)
+- `OPENROUTER_API_KEY` / `TYPESAFE_API_KEY`
 
 Each proposed skill has these parts:
 

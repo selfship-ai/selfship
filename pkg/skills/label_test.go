@@ -95,6 +95,8 @@ func TestLabelOutcomesRejectsUnknownLabels(t *testing.T) {
 
 func TestLabellerFromEnv(t *testing.T) {
 	t.Setenv(TypesafeKeyEnv, "k")
+	t.Setenv(OpenRouterKeyEnv, "")
+	t.Setenv(DirectionProviderEnv, "")
 	t.Setenv(DirectionClassifierEnv, "")
 	if LabellerFromEnv() != nil {
 		t.Fatal("no classifier setting: want word lists")
@@ -106,6 +108,23 @@ func TestLabellerFromEnv(t *testing.T) {
 	t.Setenv(TypesafeKeyEnv, " ")
 	if LabellerFromEnv() != nil {
 		t.Fatal("no key: want word lists")
+	}
+	t.Setenv(OpenRouterKeyEnv, "sk-or-test")
+	l, ok := LabellerFromEnv().(JevLabeller)
+	if !ok {
+		t.Fatal("llm + openrouter key: want JevLabeller")
+	}
+	if _, isOR := l.Provider.(inference.OpenRouterDecision); !isOR {
+		t.Fatalf("provider = %T, want OpenRouterDecision", l.Provider)
+	}
+	t.Setenv(TypesafeKeyEnv, "ts-k")
+	t.Setenv(DirectionProviderEnv, inference.ProviderOpenRouter)
+	l, ok = LabellerFromEnv().(JevLabeller)
+	if !ok {
+		t.Fatal("explicit openrouter provider: want JevLabeller")
+	}
+	if _, isOR := l.Provider.(inference.OpenRouterDecision); !isOR {
+		t.Fatalf("explicit openrouter provider = %T, want OpenRouterDecision", l.Provider)
 	}
 }
 

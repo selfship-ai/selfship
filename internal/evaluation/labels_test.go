@@ -67,3 +67,32 @@ func TestCurrentLabelsPrefersEnvironment(t *testing.T) {
 		t.Fatalf("a key landed in config.yml: %s", b)
 	}
 }
+
+func TestCurrentLabelsOpenRouter(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv(skills.DirectionClassifierEnv, "")
+	t.Setenv(skills.DirectionProviderEnv, "")
+	t.Setenv(skills.TypesafeKeyEnv, "")
+	t.Setenv(skills.OpenRouterKeyEnv, "")
+	path := ConfigPath()
+	if err := SaveLabels(path, LabelSettings{
+		Classifier: ClassifierLLM,
+		Provider:   "openrouter",
+		Model:      "typesafe/jev-1.14",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := CurrentLabels(path); c.Jev() || c.Provider != "openrouter" || c.Model != "typesafe/jev-1.14" {
+		t.Fatalf("before key: %+v", c)
+	}
+	if err := WriteOpenRouterKey("or-file-key"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := CurrentLabels(path)
+	if err != nil || !c.Jev() || !c.KeySaved || !c.SavedKeys["openrouter"] || c.key != "or-file-key" {
+		t.Fatalf("after key: %+v err=%v", c, err)
+	}
+	if StepLabeller() == nil {
+		t.Fatal("expected StepLabeller for openrouter")
+	}
+}
