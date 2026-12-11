@@ -5,7 +5,7 @@
 Selfship now analyses how and why a person steers their coding agents across all multi-turn sessions, and presents the results on a dedicated **Behaviour** page (`http://127.0.0.1:45117/behaviour`):
 
 - **Key insights** at the top of the page summarizing the top friction driver, tool-failure impact on distrust, work-type alignment/pushback hotspots, most common workflow, dominant friction loop, and per-agent comparison.
-- **Common workflows** showing recurring 3–5 step intent sequences (`Build → Verify → Ship`, etc.), displaying the top 6 by default with a **Show all N workflows** toggle.
+- **Common workflows** showing closed phase paths (a shorter slice is dropped when a one-step extension still covers 70% of its sessions), two-phase loops (`Research ↔ Build`), and whole sessions of 2–6 phases. The top 6 are shown by default, with a **Show all N workflows** toggle. Counts distinguish sessions that pass through a path from sessions that are exactly that path.
 - **Decision drivers (`Why you make decisions`)** and **steering moves (`How you steer`)** ranked across all post-agent human turns (`idx > 0`), without restricting to turns where an agent made a closing offer.
 - **Triggers & loops** breaking down decision drivers after failed tool calls vs. clean steps, by work type, by coding agent, and by within-session decision chains.
 
@@ -31,7 +31,7 @@ The earlier `exp/decision-whys` v1 experiment framed decisions only around agent
    - Stage 1: `beh_intent` (10 work types) on every user turn + `beh_dtype` (8 steering moves) on every post-agent turn (`idx > 0`).
    - Stage 2: `beh_why` (9 generic decision drivers) on every substantive turn (`dtype != "none"`).
    - Auth/billing errors (`401`, `402`, `403`) abort the pass immediately and record `status = 'error'`.
-3. **Aggregation & Serving (`internal/webserver/behaviour.go`, `behaviour.templ`, `uiassets/behaviour.js`):** `buildSummary` computes insights, mines all 3–5 step workflows (merging consecutive repeats, dropping `continue`, removing shorter paths subsumed at ≥70% support), computes trigger/chain breakdowns, and stores the JSON snapshot in `behaviour_runs.summary_json`. `/behaviour` reads that single row, renders the top 6 workflows with a client-side expand toggle, and polls every 3s while running/queued (wrapped in an IIFE so HTMX `hx-boost` navigation cleanly tears down timers).
+3. **Aggregation & Serving (`internal/webserver/behaviour.go`, `behaviour.templ`, `uiassets/behaviour.js`):** `buildSummary` computes insights, mines workflows from collapsed phase sequences (consecutive repeats merged, `continue` dropped, paths of length 2–6), keeps a path only when no one-step extension covers ≥70% of its sessions, folds two-phase oscillations into one loop, and keeps whole-session paths that the closed-path rule would otherwise hide. Trigger and chain breakdowns are stored in the same `behaviour_runs.summary_json` snapshot. `/behaviour` reads that single row, renders the top 6 workflows with a client-side expand toggle, and polls every 3s while running/queued (wrapped in an IIFE so HTMX `hx-boost` navigation cleanly tears down timers).
 
 ## How to operate
 

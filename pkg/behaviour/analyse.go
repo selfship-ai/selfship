@@ -210,7 +210,7 @@ func Analyse(ctx context.Context, store *storage.Store, client inference.ChoiceC
 				seq = append(seq, in)
 			}
 		}
-		if len(seq) >= 3 {
+		if len(seq) >= 2 {
 			intentSeqs[sessKey] = seq
 		}
 		for i := 1; i < len(se.steps); i++ {
@@ -510,7 +510,7 @@ func buildSummary(sessionCount int, turns []storage.BehaviourTurn, intentSeqs ma
 	// Decision-Why Chains (within same session)
 	sum.Chains = buildChains(turns)
 
-	// Common Workflows (all mined 3-5 step sequences)
+	// Closed phase paths, two-phase loops, and short whole-session workflows.
 	sum.Workflows = mineWorkflows(intentSeqs, sessionCount)
 
 	// Auto-generated Lead Insights
@@ -574,77 +574,241 @@ func buildChains(turns []storage.BehaviourTurn) []ChainRow {
 	return out
 }
 
+const (
+	workflowMinN = 2
+	workflowMaxN = 6
+	workflowCap  = 40
+	// A path is not closed when a one-step extension still covers this much of it.
+	workflowCloseFrac = 0.7
+)
+
 func mineWorkflows(seqs map[string][]string, totalSessions int) []Workflow {
-	counts := map[string]map[string]bool{}
-	for sid, seq := range seqs {
-		for n := 3; n <= 5; n++ {
-			for i := 0; i+n <= len(seq); i++ {
-				k := strings.Join(seq[i:i+n], ">")
-				if counts[k] == nil {
-					counts[k] = map[string]bool{}
-				}
-				counts[k][sid] = true
-			}
-		}
-	}
 	minSupport := 3
 	if totalSessions >= 100 {
 		minSupport = 5
 	} else if totalSessions < 15 {
 		minSupport = 2
 	}
-	type kv struct {
-		k string
-		n int
-	}
-	var all []kv
-	for k, v := range counts {
-		if len(v) >= minSupport {
-			all = append(all, kv{k, len(v)})
+
+	windows := map[string]map[string]bool{}
+	for sid, seq := range seqs {
+		if len(seq) < workflowMinN {
+			continue
 		}
-	}
-	// Drop a shorter path subsumed by a longer path with at least 70% of its support.
-	var keep []kv
-	for _, a := range all {
-		covered := false
-		for _, b := range all {
-			if len(b.k) > len(a.k) && strings.Contains(b.k, a.k) && float64(b.n) >= 0.7*float64(a.n) {
-				covered = true
-				break
+		seen := map[string]bool{}
+		maxN := workflowMaxN
+		if len(seq) < maxN {
+			maxN = len(seq)
+		}
+		for n := workflowMinN; n <= maxN; n++ {
+			for i := 0; i+n <= len(seq); i++ {
+				seen[strings.Join(seq[i:i+n], ">")] = true
 			}
 		}
-		if !covered {
-			keep = append(keep, a)
+		for k := range seen {
+			if windows[k] == nil {
+				windows[k] = map[string]bool{}
+			}
+			windows[k][sid] = true
 		}
 	}
-	sort.Slice(keep, func(i, j int) bool {
-		if keep[i].n != keep[j].n {
-			return keep[i].n > keep[j].n
+
+	loopSess := map[string]map[string]bool{}
+	loopStart := map[string]map[string]map[string]bool{}
+	loopWhole := map[string]int{}
+	loopWindow := map[string]bool{}
+	for k, sids := range windows {
+		parts := strings.Split(k, ">")
+		if len(parts) < 3 || !alternatingPair(parts) {
+			continue
 		}
-		li := len(strings.Split(keep[i].k, ">"))
-		lj := len(strings.Split(keep[j].k, ">"))
-		if li != lj {
-			return li > lj
+		loopWindow[k] = true
+		c := canonCycle(parts[0], parts[1])
+		if loopSess[c] == nil {
+			loopSess[c] = map[string]bool{}
+			loopStart[c] = map[string]map[string]bool{}
 		}
-		return keep[i].k < keep[j].k
-	})
-	if len(keep) > 40 {
-		keep = keep[:40]
+		if loopStart[c][parts[0]] == nil {
+			loopStart[c][parts[0]] = map[string]bool{}
+		}
+		for sid := range sids {
+			loopSess[c][sid] = true
+			loopStart[c][parts[0]][sid] = true
+		}
 	}
-	out := make([]Workflow, 0, len(keep))
-	for _, x := range keep {
-		parts := strings.Split(x.k, ">")
-		steps := make([]string, len(parts))
-		for i, p := range parts {
+	for _, seq := range seqs {
+		if len(seq) < 3 || !alternatingPair(seq) {
+			continue
+		}
+		loopWhole[canonCycle(seq[0], seq[1])]++
+	}
+
+	var rows []minedWorkflow
+	pathShown := map[string]bool{}
+
+	for c, sids := range loopSess {
+		if len(sids) < minSupport {
+			continue
+		}
+		a, b, _ := strings.Cut(c, ">")
+		if len(loopStart[c][b]) > len(loopStart[c][a]) {
+			a, b = b, a
+		}
+		rows = append(rows, minedWorkflow{
+			key: c, steps: []string{a, b}, n: len(sids), loop: true, whole: loopWhole[c],
+		})
+	}
+
+	for k, sids := range windows {
+		parts := strings.Split(k, ">")
+		// A two-phase window is a common edge inside many longer paths. It is
+		// shown only when those two phases are the whole session.
+		if loopWindow[k] || len(parts) < 3 || len(sids) < minSupport || coveredByExtension(k, len(sids), windows) {
+			continue
+		}
+		whole := 0
+		for sid := range sids {
+			if strings.Join(seqs[sid], ">") == k {
+				whole++
+			}
+		}
+		pathShown[k] = true
+		rows = append(rows, minedWorkflow{key: k, steps: parts, n: len(sids), whole: whole})
+	}
+
+	full := map[string]int{}
+	for _, seq := range seqs {
+		if len(seq) < workflowMinN || len(seq) > workflowMaxN {
+			continue
+		}
+		if len(seq) >= 3 && alternatingPair(seq) {
+			continue
+		}
+		full[strings.Join(seq, ">")]++
+	}
+	for k, n := range full {
+		if n < minSupport || pathShown[k] {
+			continue
+		}
+		rows = append(rows, minedWorkflow{key: k, steps: strings.Split(k, ">"), n: n, whole: n})
+	}
+
+	sortWorkflows(rows)
+	// A path that is the whole session is the workflow, even when its count
+	// is below the busier passages. The cap drops passages first.
+	if len(rows) > workflowCap {
+		needDrop := len(rows) - workflowCap
+		dropped := 0
+		for i := len(rows) - 1; i >= 0 && dropped < needDrop; i-- {
+			row := rows[i]
+			if !row.loop && row.whole > 0 && row.whole == row.n {
+				continue
+			}
+			rows[i].n = -1
+			dropped++
+		}
+		kept := make([]minedWorkflow, 0, len(rows)-dropped)
+		for _, row := range rows {
+			if row.n >= 0 {
+				kept = append(kept, row)
+			}
+		}
+		rows = kept
+		sortWorkflows(rows)
+	}
+
+	out := make([]Workflow, 0, len(rows))
+	for _, row := range rows {
+		steps := make([]string, len(row.steps))
+		for i, p := range row.steps {
 			steps[i] = IntentLabel(p)
 		}
 		out = append(out, Workflow{
-			Steps:    steps,
-			Sessions: x.n,
-			SharePct: pctOf(x.n, totalSessions),
+			Steps:         steps,
+			Sessions:      row.n,
+			SharePct:      pctOf(row.n, totalSessions),
+			Loop:          row.loop,
+			WholeSessions: row.whole,
 		})
 	}
 	return out
+}
+
+type minedWorkflow struct {
+	key   string
+	steps []string
+	n     int
+	loop  bool
+	whole int
+}
+
+func sortWorkflows(rows []minedWorkflow) {
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].n != rows[j].n {
+			return rows[i].n > rows[j].n
+		}
+		if len(rows[i].steps) != len(rows[j].steps) {
+			return len(rows[i].steps) > len(rows[j].steps)
+		}
+		return rows[i].key < rows[j].key
+	})
+}
+
+func canonCycle(a, b string) string {
+	if a > b {
+		a, b = b, a
+	}
+	return a + ">" + b
+}
+
+func alternatingPair(parts []string) bool {
+	if len(parts) < 2 || parts[0] == parts[1] {
+		return false
+	}
+	a, b := parts[0], parts[1]
+	for i, p := range parts {
+		want := a
+		if i%2 == 1 {
+			want = b
+		}
+		if p != want {
+			return false
+		}
+	}
+	return true
+}
+
+func coveredByExtension(k string, n int, windows map[string]map[string]bool) bool {
+	parts := strings.Split(k, ">")
+	want := len(parts) + 1
+	need := workflowCloseFrac * float64(n)
+	for other, sids := range windows {
+		if float64(len(sids)) < need {
+			continue
+		}
+		op := strings.Split(other, ">")
+		if len(op) != want {
+			continue
+		}
+		if strings.Join(op[1:], ">") == k || strings.Join(op[:len(op)-1], ">") == k {
+			return true
+		}
+	}
+	return false
+}
+
+func workflowInsight(w Workflow) string {
+	if w.Loop {
+		return fmt.Sprintf("%s oscillates across %d sessions (%.0f%% of multi-turn sessions).", strings.Join(w.Steps, " ↔ "), w.Sessions, w.SharePct)
+	}
+	path := strings.Join(w.Steps, " → ")
+	if w.WholeSessions > 0 && w.WholeSessions == w.Sessions {
+		return fmt.Sprintf("%s is the whole workflow in %d sessions (%.0f%% of multi-turn sessions).", path, w.Sessions, w.SharePct)
+	}
+	if w.WholeSessions > 0 {
+		return fmt.Sprintf("%s is a passage through %d sessions, and the whole workflow in %d of them.", path, w.Sessions, w.WholeSessions)
+	}
+	return fmt.Sprintf("%s is a passage through %d sessions (%.0f%% of multi-turn sessions).", path, w.Sessions, w.SharePct)
 }
 
 func buildInsights(sum Summary, byFailure, byIntent, byTool map[string]map[string]int) []Insight {
@@ -712,7 +876,7 @@ func buildInsights(sum Summary, byFailure, byIntent, byTool map[string]map[strin
 		out = append(out, Insight{
 			Title:  "Most common workflow",
 			Metric: fmt.Sprintf("%d sessions", top.Sessions),
-			Body:   fmt.Sprintf("%s is your most repeated loop, appearing in %.0f%% of multi-turn sessions.", strings.Join(top.Steps, " → "), top.SharePct),
+			Body:   workflowInsight(top),
 			Tone:   "good",
 		})
 	}

@@ -203,7 +203,11 @@ templ behaviourWorkflowRow(wf behaviour.Workflow, maxSess int) {
 			for i, step := range wf.Steps {
 				<span class="beh-wf-pill">{ step }</span>
 				if i < len(wf.Steps)-1 {
-					<span class="beh-wf-arrow" aria-hidden="true">→</span>
+					if wf.Loop {
+						<span class="beh-wf-arrow" aria-hidden="true">↔</span>
+					} else {
+						<span class="beh-wf-arrow" aria-hidden="true">→</span>
+					}
 				}
 			}
 		</div>
@@ -211,7 +215,7 @@ templ behaviourWorkflowRow(wf behaviour.Workflow, maxSess int) {
 			<div class="beh-wf-bar-wrap">
 				<div class="beh-wf-bar" style={ behWorkflowWidth(wf.Sessions, maxSess) }></div>
 			</div>
-			<span class="beh-wf-count">{ fmt.Sprint(wf.Sessions) } sessions</span>
+			<span class="beh-wf-count">{ behWorkflowCount(wf) }</span>
 		</div>
 	</div>
 }

@@ -29,11 +29,15 @@ type Insight struct {
 	Tone   string `json:"tone"` // "info", "warn", "good"
 }
 
-// Workflow is a recurring sequence of 3-5 human intents across sessions.
+// Workflow is a recurring sequence of human work phases across sessions.
+// Loop is a two-phase oscillation (Research ↔ Build) rather than a one-way path.
+// WholeSessions is how many of Sessions have this as their entire phase path.
 type Workflow struct {
-	Steps    []string `json:"steps"`
-	Sessions int      `json:"sessions"`
-	SharePct float64  `json:"share_pct"`
+	Steps         []string `json:"steps"`
+	Sessions      int      `json:"sessions"`
+	SharePct      float64  `json:"share_pct"`
+	Loop          bool     `json:"loop,omitempty"`
+	WholeSessions int      `json:"whole_sessions,omitempty"`
 }
 
 // BarRow is one horizontal bar entry for decision whys or decision types.

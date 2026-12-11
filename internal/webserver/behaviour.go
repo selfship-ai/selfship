@@ -110,6 +110,22 @@ func behBarWidth(pct float64) string {
 	return fmt.Sprintf("width:%.1f%%", pct)
 }
 
+func behWorkflowCount(wf behaviour.Workflow) string {
+	if wf.Loop {
+		if wf.WholeSessions > 0 && wf.WholeSessions < wf.Sessions {
+			return fmt.Sprintf("%d sessions · %d whole", wf.Sessions, wf.WholeSessions)
+		}
+		return fmt.Sprintf("%d sessions", wf.Sessions)
+	}
+	if wf.WholeSessions > 0 && wf.WholeSessions == wf.Sessions {
+		return fmt.Sprintf("%d whole sessions", wf.Sessions)
+	}
+	if wf.WholeSessions > 0 {
+		return fmt.Sprintf("%d pass through · %d whole", wf.Sessions, wf.WholeSessions)
+	}
+	return fmt.Sprintf("%d pass through", wf.Sessions)
+}
+
 func behWorkflowWidth(sessions, maxSess int) string {
 	if maxSess <= 0 {
 		return "width:0%"

@@ -1394,7 +1394,7 @@ details {
   display: flex;
   align-items: center;
   gap: 0.625rem;
-  min-width: 11rem;
+  min-width: 16rem;
 }
 .beh-wf-bar-wrap {
   flex: 1;
@@ -1411,7 +1411,7 @@ details {
 .beh-wf-count {
   font-size: 0.75rem;
   color: color-mix(in oklab, var(--color-base-content) 64%, transparent);
-  min-width: 5.2rem;
+  min-width: 9.5rem;
   text-align: right;
   white-space: nowrap;
 }
