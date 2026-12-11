@@ -51,6 +51,15 @@ var runMu sync.Mutex
 // clock stamps when a pass writes its result. Tests replace it.
 var clock = time.Now
 
+// onPassComplete runs after a skill discovery pass finishes.
+var onPassComplete func()
+
+// SetOnPassComplete registers a callback invoked whenever a skill discovery
+// pass completes.
+func SetOnPassComplete(f func()) {
+	onPassComplete = f
+}
+
 // outcomeLabeller picks the step labeller for a pass; nil means the word
 // lists. SetLabeller and tests replace it.
 var outcomeLabeller = LabellerFromEnv
@@ -107,6 +116,9 @@ func runOnce(ctx context.Context, store *storage.Store, model inference.Client, 
 			"created", rep.created,
 			"updated", rep.updated,
 			"duration", clock().Sub(now).Round(time.Millisecond).String())
+		if onPassComplete != nil {
+			onPassComplete()
+		}
 	}
 }
 

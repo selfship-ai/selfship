@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/selfship-ai/selfship/internal/evaluation"
+	"github.com/selfship-ai/selfship/pkg/behaviour"
 	"github.com/selfship-ai/selfship/pkg/skills"
 	"github.com/selfship-ai/selfship/pkg/storage"
 )
@@ -62,7 +63,9 @@ func (s *Server) handleSkillsAnalyse(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "failed to start analysis", http.StatusInternalServerError)
 		return
 	}
+	_ = s.store.RequestBehaviourAnalysis()
 	skills.Wake()
+	behaviour.Wake()
 	http.Redirect(w, r, "/skills?started=1", http.StatusSeeOther)
 }
 

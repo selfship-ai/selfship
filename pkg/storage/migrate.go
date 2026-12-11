@@ -428,6 +428,46 @@ ALTER TABLE skill_proposals ADD COLUMN verdict_reason TEXT NOT NULL DEFAULT '';
 	{16, "skill_cited_sessions", `
 ALTER TABLE skill_proposals ADD COLUMN sessions TEXT NOT NULL DEFAULT '[]';
 `},
+	{17, "behaviour_analysis", `
+CREATE TABLE IF NOT EXISTS behaviour_labels (
+    question TEXT NOT NULL,
+    key TEXT NOT NULL,
+    choice TEXT NOT NULL,
+    confidence REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (question, key)
+);
+
+CREATE TABLE IF NOT EXISTS behaviour_turns (
+    tool TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    idx INTEGER NOT NULL,
+    started_at TEXT NOT NULL DEFAULT '',
+    prev_intent TEXT NOT NULL DEFAULT '',
+    intent TEXT NOT NULL DEFAULT '',
+    prev_failed INTEGER NOT NULL DEFAULT 0,
+    phase TEXT NOT NULL DEFAULT '',
+    dtype TEXT NOT NULL DEFAULT '',
+    why TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (tool, session_id, idx)
+);
+CREATE INDEX IF NOT EXISTS idx_behaviour_turns_session ON behaviour_turns(tool, session_id, idx);
+
+CREATE TABLE IF NOT EXISTS behaviour_runs (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    requested INTEGER NOT NULL DEFAULT 0,
+    request_seq INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT '',
+    error TEXT NOT NULL DEFAULT '',
+    started_at TEXT NOT NULL DEFAULT '',
+    finished_at TEXT NOT NULL DEFAULT '',
+    last_success_at TEXT NOT NULL DEFAULT '',
+    sessions_analysed INTEGER NOT NULL DEFAULT 0,
+    turns_analysed INTEGER NOT NULL DEFAULT 0,
+    summary_json TEXT NOT NULL DEFAULT ''
+);
+
+INSERT OR IGNORE INTO behaviour_runs (id) VALUES (1);
+`},
 }
 
 func (s *Store) migrate() error {

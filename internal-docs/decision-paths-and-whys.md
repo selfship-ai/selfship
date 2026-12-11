@@ -1,7 +1,8 @@
 # Decision paths and whys: experiment notes
 
 Status: experiment, December 2026. Branch `exp/decision-whys`. Code in
-`experiments/decisions/`. Nothing here is used by the daemon.
+`experiments/decisions/`. Experiment v2 has since been graduated into the
+daemon and `/behaviour` UI — see [Behaviour Analysis & `/behaviour` Page](behaviour.md).
 
 ## Intention
 

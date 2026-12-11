@@ -46,6 +46,15 @@ templ shell(title string, activeNav string) {
 								<span class="app-nav-label">Skills</span>
 							</a>
 						}
+						if activeNav == "behaviour" {
+							<a href="/behaviour" class="app-nav-item is-active" aria-current="page">
+								<span class="app-nav-label">Behaviour</span>
+							</a>
+						} else {
+							<a href="/behaviour" class="app-nav-item">
+								<span class="app-nav-label">Behaviour</span>
+							</a>
+						}
 					</nav>
 					<div class="app-sidebar-foot">
 						<a class="app-nav-item app-nav-item-muted" href={ templ.URL(helpIssuesURL) } target="_blank" rel="noopener noreferrer" hx-boost="false">

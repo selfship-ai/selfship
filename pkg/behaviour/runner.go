@@ -1,0 +1,137 @@
+package behaviour
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/selfship-ai/selfship/pkg/inference"
+	"github.com/selfship-ai/selfship/pkg/storage"
+)
+
+const runInterval = 6 * time.Hour
+
+// ErrUnconfigured is returned when no decision provider API key is configured.
+var ErrUnconfigured = errors.New("behaviour: no decision provider configured")
+
+// ClientFactory resolves the current decision provider client, provider ID, and model ID.
+type ClientFactory func() (inference.ChoiceClient, string, string, error)
+
+var (
+	wake          = make(chan struct{}, 1)
+	runMu         sync.Mutex
+	clientMu      sync.RWMutex
+	clientFactory ClientFactory
+)
+
+// SetClient sets the factory used at the start of every behaviour pass to
+// pick the configured decision provider (TypeSafe or OpenRouter).
+func SetClient(f ClientFactory) {
+	clientMu.Lock()
+	clientFactory = f
+	clientMu.Unlock()
+}
+
+func currentClient() (inference.ChoiceClient, string, string, error) {
+	clientMu.RLock()
+	f := clientFactory
+	clientMu.RUnlock()
+	if f == nil {
+		return nil, "", "", ErrUnconfigured
+	}
+	return f()
+}
+
+// Wake asks Loop to check whether a behaviour pass is due now.
+func Wake() {
+	select {
+	case wake <- struct{}{}:
+	default:
+	}
+}
+
+// Loop checks once a minute, once on start, and whenever Wake is called.
+func Loop(ctx context.Context, store *storage.Store, logger *slog.Logger) {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	runOnce(ctx, store, logger)
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			runOnce(ctx, store, logger)
+		case <-wake:
+			runOnce(ctx, store, logger)
+		}
+	}
+}
+
+func runOnce(ctx context.Context, store *storage.Store, logger *slog.Logger) {
+	if !runMu.TryLock() {
+		return
+	}
+	defer runMu.Unlock()
+
+	state, err := store.BehaviourRunState()
+	if err != nil {
+		logger.Warn("behaviour: read state", "error", err)
+		return
+	}
+	now := time.Now().UTC()
+	firstRun := state.LastSuccess.IsZero() && state.FinishedAt.IsZero()
+	intervalDue := !state.FinishedAt.IsZero() && now.Sub(state.FinishedAt) >= runInterval
+	due := state.Requested || firstRun || intervalDue
+	if !due {
+		return
+	}
+
+	client, provider, model, err := currentClient()
+	if err != nil {
+		_ = store.FinishBehaviourRun(now, state.RequestSeq, "unconfigured", err.Error(), 0, 0, "")
+		return
+	}
+
+	if err := store.StartBehaviourRun(now); err != nil {
+		logger.Warn("behaviour: start run", "error", err)
+		return
+	}
+
+	summary, newCalls, err := Analyse(ctx, store, client, provider, model)
+	doneAt := time.Now().UTC()
+	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			_ = store.FinishBehaviourRun(doneAt, state.RequestSeq, "canceled", "", 0, 0, "")
+			return
+		}
+		logger.Warn("behaviour analysis failed", "provider", provider, "error", err)
+		_ = store.FinishBehaviourRun(doneAt, state.RequestSeq, "error", err.Error(), 0, 0, "")
+		return
+	}
+
+	raw, err := json.Marshal(summary)
+	if err != nil {
+		logger.Warn("behaviour: encode summary", "error", err)
+		_ = store.FinishBehaviourRun(doneAt, state.RequestSeq, "error", err.Error(), 0, 0, "")
+		return
+	}
+	if err := store.FinishBehaviourRun(doneAt, state.RequestSeq, "ok", "", summary.Sessions, summary.DecisionTurns, string(raw)); err != nil {
+		logger.Warn("behaviour: finish run", "error", err)
+		return
+	}
+	logger.Info("behaviour analysis complete",
+		"provider", provider,
+		"model", model,
+		"sessions", summary.Sessions,
+		"decisions", summary.DecisionTurns,
+		"workflows", len(summary.Workflows),
+		"new_calls", newCalls,
+		"duration", doneAt.Sub(now).Round(time.Millisecond).String(),
+	)
+}

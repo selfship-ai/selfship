@@ -635,6 +635,7 @@ func runAnalyse() int {
 		fmt.Fprintf(os.Stderr, "skill discovery: %v\n", err)
 		return 1
 	}
+	_ = store.RequestBehaviourAnalysis()
 	client := &http.Client{
 		Timeout: 3 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -661,7 +662,8 @@ func requestSkillDiscovery(store *storage.Store) {
 		fmt.Fprintf(os.Stderr, "skill discovery: %v\n", err)
 		return
 	}
-	fmt.Println("Skill discovery will run when Selfship is running.")
+	_ = store.RequestBehaviourAnalysis()
+	fmt.Println("Skill discovery and behaviour analysis will run when Selfship is running.")
 }
 
 func syncHermes(store *storage.Store) (int, error) {

@@ -16,6 +16,8 @@ import (
 	"github.com/selfship-ai/selfship/internal/mcp"
 	"github.com/selfship-ai/selfship/internal/service"
 	"github.com/selfship-ai/selfship/internal/webserver"
+	"github.com/selfship-ai/selfship/pkg/behaviour"
+	"github.com/selfship-ai/selfship/pkg/inference"
 	"github.com/selfship-ai/selfship/pkg/skills"
 	"github.com/selfship-ai/selfship/pkg/storage"
 )
@@ -50,11 +52,23 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	_ = os.MkdirAll(apphome.In(home, "spool"), 0o755)
 
 	g, ctx := errgroup.WithContext(ctx)
-	// Step labels follow Settings (config.yml and the TypeSafe key file); the
+	// Step labels follow Settings (config.yml and the provider key file); the
 	// boot service does not see shell variables.
 	skills.SetLabeller(evaluation.StepLabeller)
+	behaviour.SetClient(func() (inference.ChoiceClient, string, string, error) {
+		client, choice, err := evaluation.DecisionClient(evaluation.ConfigPath())
+		return client, choice.Provider, choice.Model, err
+	})
+	skills.SetOnPassComplete(func() {
+		_ = store.RequestBehaviourAnalysis()
+		behaviour.Wake()
+	})
 	g.Go(func() error {
 		skills.Loop(ctx, store, evaluation.NewClient(), logger.With("component", "skills"))
+		return nil
+	})
+	g.Go(func() error {
+		behaviour.Loop(ctx, store, logger.With("component", "behaviour"))
 		return nil
 	})
 	for _, svc := range services {

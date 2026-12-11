@@ -46,6 +46,7 @@ pkg/                        # Public API, also used by the hosted service. Keep 
   cloudingest/              # Hook body to ingest Body (bridge --cloud, hosted parser)
   inference/                # OpenAI-compatible, CLI and ACP clients + redaction + lexical similarity
   skills/                   # Skill discovery over stored chats
+  behaviour/                # Decision behaviour, workflow mining, and triggers over stored chats
   hermes/                   # Hermes state.db reader
   sync/cursor/              # Cursor chat extraction library
 ```
@@ -127,6 +128,7 @@ Also: `SELFSHIP_TOKEN`; `DIRECTION_CLASSIFIER=llm` with `TYPESAFE_API_KEY` (step
 - `pkg/extract` — canonical blocks for Claude Code, Cursor, Codex, Hermes, Goose, OpenHands
 - `internal/update` — version order, checksum and version checks, swap and rollback, check interval and mode
 - `pkg/skills` — per-agent tool call normalization, command splitting, steps, outcome labels, command sequences, clipping, verification verdicts, and discovery passes
+- `pkg/behaviour` — offer-free decision type/why labelling, workflow mining, insights, label cache reuse, runner error backoff, and cancellation
 
 Run all: `make test`.
 

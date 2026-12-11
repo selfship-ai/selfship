@@ -1,0 +1,241 @@
+package webserver
+
+import (
+	"fmt"
+
+	"github.com/selfship-ai/selfship/pkg/behaviour"
+)
+
+templ behaviourPageView(page behaviourPage) {
+	@shell("Behaviour · Selfship", "behaviour") {
+		<div class="settings-page beh-page">
+			<header class="page-header beh-header">
+				<div>
+					<h1>Behaviour</h1>
+					<p class="page-lead">How and why you steer your coding agents across sessions.</p>
+				</div>
+				<form method="post" action="/behaviour/analyse" class="beh-header-action">
+					<button class="settings-btn settings-btn--primary" type="submit">Analyse Now</button>
+				</form>
+			</header>
+			<div id="behaviour-status" data-poll?={ page.ProviderConfigured && (page.Running || page.Queued) }>
+				if !page.ProviderConfigured {
+					<div class="settings-card beh-notice-card">
+						<p class="settings-card-desc">Add a <strong>TypeSafe</strong> or <strong>OpenRouter</strong> API key under <a href="/settings#settings-labels">Settings → Step labels</a> to analyse your decision behaviour.</p>
+					</div>
+				} else if page.Running {
+					<p class="settings-card-desc">Analysing your chats with { page.ProviderLabel } since { page.RunningSince }…</p>
+				} else if page.Queued {
+					<p class="settings-card-desc">Behaviour analysis is queued and starts within a minute.</p>
+				}
+				if page.Notice != "" {
+					<div role="alert" class="settings-banner settings-banner--error">
+						<span>{ page.Notice }</span>
+					</div>
+				}
+				if page.LastResult != "" {
+					<p class="settings-hint beh-last-run">{ page.LastResult }</p>
+				}
+			</div>
+			<div id="behaviour-content">
+				if !page.HasData {
+					if page.ProviderConfigured {
+						<div class="settings-card">
+							<p class="empty-state">No behaviour analysis yet. Selfship runs this automatically after sync and skill discovery, or press <strong>Analyse Now</strong> to start a pass.</p>
+						</div>
+					}
+				} else {
+					<div class="beh-stats-strip">
+						<div class="beh-stat">
+							<span class="beh-stat-val">{ fmt.Sprint(page.Summary.Sessions) }</span>
+							<span class="beh-stat-lbl">Multi-turn sessions</span>
+						</div>
+						<div class="beh-stat">
+							<span class="beh-stat-val">{ fmt.Sprint(page.Summary.DecisionTurns) }</span>
+							<span class="beh-stat-lbl">Steering decisions</span>
+						</div>
+						<div class="beh-stat">
+							<span class="beh-stat-val">{ behPct(page.Summary.SubstantivePct) }</span>
+							<span class="beh-stat-lbl">Turns with active steering</span>
+						</div>
+						<div class="beh-stat">
+							<span class="beh-stat-val">{ behPct(page.Summary.FrictionPct) }</span>
+							<span class="beh-stat-lbl">Friction / course-correction</span>
+						</div>
+					</div>
+					if len(page.Summary.Insights) > 0 {
+						<section class="settings-section" id="beh-insights">
+							<h2 class="settings-section-title">Key insights</h2>
+							<div class="beh-insight-grid">
+								for _, ins := range page.Summary.Insights {
+									<article class={ "beh-insight-card", "beh-insight--" + ins.Tone }>
+										<div class="beh-insight-top">
+											<h3 class="beh-insight-title">{ ins.Title }</h3>
+											<span class="beh-insight-metric">{ ins.Metric }</span>
+										</div>
+										<p class="beh-insight-body">{ ins.Body }</p>
+									</article>
+								}
+							</div>
+						</section>
+					}
+					if len(page.TopWorkflows) > 0 {
+						<section class="settings-section" id="beh-workflows">
+							<div class="beh-section-head">
+								<h2 class="settings-section-title">Common workflows</h2>
+								if len(page.MoreWorkflows) > 0 {
+									<button
+										type="button"
+										class="settings-btn settings-btn--secondary beh-toggle-btn"
+										id="toggle-workflows"
+										data-total={ fmt.Sprint(len(page.Summary.Workflows)) }
+										data-shown={ fmt.Sprint(len(page.TopWorkflows)) }
+									>Show all { fmt.Sprint(len(page.Summary.Workflows)) } workflows</button>
+								}
+							</div>
+							<div class="settings-card">
+								<div class="beh-workflows-list">
+									for _, wf := range page.TopWorkflows {
+										@behaviourWorkflowRow(wf, page.MaxWorkflowSess)
+									}
+								</div>
+								if len(page.MoreWorkflows) > 0 {
+									<div class="beh-workflows-list beh-workflows-more" id="more-workflows" hidden>
+										for _, wf := range page.MoreWorkflows {
+											@behaviourWorkflowRow(wf, page.MaxWorkflowSess)
+										}
+									</div>
+								}
+							</div>
+						</section>
+					}
+					<section class="settings-section" id="beh-whys">
+						<h2 class="settings-section-title">Why you make decisions</h2>
+						<div class="settings-card">
+							<div class="beh-bars">
+								for _, row := range page.Summary.Whys {
+									<div class="beh-bar-row">
+										<div class="beh-bar-head">
+											<span class="beh-bar-label">{ row.Label }</span>
+											<span class="beh-bar-meta">{ behPct(row.Pct) } · { fmt.Sprint(row.Count) }</span>
+										</div>
+										<div class="beh-bar-track">
+											if row.IsFriction {
+												<div class="beh-bar-fill beh-bar-fill--friction" style={ behBarWidth(row.Pct) }></div>
+											} else {
+												<div class="beh-bar-fill beh-bar-fill--progress" style={ behBarWidth(row.Pct) }></div>
+											}
+										</div>
+										if row.Description != "" {
+											<p class="beh-bar-desc">{ row.Description }</p>
+										}
+									</div>
+								}
+							</div>
+						</div>
+					</section>
+					<section class="settings-section" id="beh-steering">
+						<h2 class="settings-section-title">How you steer</h2>
+						<div class="settings-card">
+							<div class="beh-bars">
+								for _, row := range page.Summary.DecisionTypes {
+									<div class="beh-bar-row">
+										<div class="beh-bar-head">
+											<span class="beh-bar-label">{ row.Label }</span>
+											<span class="beh-bar-meta">{ behPct(row.Pct) } · { fmt.Sprint(row.Count) }</span>
+										</div>
+										<div class="beh-bar-track">
+											<div class="beh-bar-fill" style={ behBarWidth(row.Pct) }></div>
+										</div>
+										if row.Description != "" {
+											<p class="beh-bar-desc">{ row.Description }</p>
+										}
+									</div>
+								}
+							</div>
+						</div>
+					</section>
+					<section class="settings-section" id="beh-details">
+						<h2 class="settings-section-title">Triggers &amp; loops</h2>
+						if len(page.Summary.TriggersByFailure) > 0 {
+							@behaviourTriggerCard("Tool failures vs. clean steps", "How your decision drivers shift right after an agent tool call fails.", page.Summary.TriggersByFailure)
+						}
+						if len(page.Summary.TriggersByIntent) > 0 {
+							@behaviourTriggerCard("By work type", "Top decision drivers following each kind of task.", page.Summary.TriggersByIntent)
+						}
+						if len(page.Summary.TriggersByTool) > 1 {
+							@behaviourTriggerCard("By coding agent", "How decision drivers compare across your agents.", page.Summary.TriggersByTool)
+						}
+						if len(page.Summary.Chains) > 0 {
+							<div class="settings-card">
+								<div class="settings-card-intro">
+									<h3 class="settings-card-title">Decision chains</h3>
+									<p class="settings-card-desc">What tends to drive your next decision in the same session.</p>
+								</div>
+								<div class="beh-trigger-table">
+									for _, ch := range page.Summary.Chains {
+										<div class="beh-trigger-row">
+											<div class="beh-trigger-key">
+												<span class="beh-trigger-label">{ ch.FromLabel }</span>
+												<span class="beh-trigger-n">n={ fmt.Sprint(ch.Count) }</span>
+											</div>
+											<div class="beh-chips">
+												for _, nxt := range ch.Next {
+													<span class="beh-chip">{ nxt.Label } <strong>{ behPct(nxt.Pct) }</strong></span>
+												}
+											</div>
+										</div>
+									}
+								</div>
+							</div>
+						}
+					</section>
+				}
+			</div>
+			<script src="/static/behaviour.js"></script>
+		</div>
+	}
+}
+
+templ behaviourWorkflowRow(wf behaviour.Workflow, maxSess int) {
+	<div class="beh-wf-row">
+		<div class="beh-wf-steps">
+			for i, step := range wf.Steps {
+				<span class="beh-wf-pill">{ step }</span>
+				if i < len(wf.Steps)-1 {
+					<span class="beh-wf-arrow" aria-hidden="true">→</span>
+				}
+			}
+		</div>
+		<div class="beh-wf-right">
+			<div class="beh-wf-bar-wrap">
+				<div class="beh-wf-bar" style={ behWorkflowWidth(wf.Sessions, maxSess) }></div>
+			</div>
+			<span class="beh-wf-count">{ fmt.Sprint(wf.Sessions) } sessions</span>
+		</div>
+	</div>
+}
+
+templ behaviourTriggerCard(title, desc string, rows []behaviour.TriggerRow) {
+	<div class="settings-card">
+		<div class="settings-card-intro">
+			<h3 class="settings-card-title">{ title }</h3>
+			<p class="settings-card-desc">{ desc }</p>
+		</div>
+		<div class="beh-trigger-table">
+			for _, r := range rows {
+				<div class="beh-trigger-row">
+					<div class="beh-trigger-key">
+						<span class="beh-trigger-label">{ r.Label }</span>
+						<span class="beh-trigger-n">n={ fmt.Sprint(r.Count) }</span>
+					</div>
+					<div class="beh-chips">
+						for _, st := range r.Top {
+							<span class="beh-chip">{ st.Label } <strong>{ behPct(st.Pct) }</strong></span>
+						}
+					</div>
+				</div>
+			}
+		</div>
+	</div>
+}

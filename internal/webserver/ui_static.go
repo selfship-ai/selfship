@@ -10,7 +10,7 @@ import (
 // scripts/ui.sh writes app.css with the Tailwind standalone executable.
 // htmx.min.js is vendored. Nothing here is installed with Node.
 //
-//go:embed uiassets/app.css uiassets/htmx.min.js uiassets/settings.js uiassets/skills.js uiassets/app.js
+//go:embed uiassets/app.css uiassets/htmx.min.js uiassets/settings.js uiassets/skills.js uiassets/app.js uiassets/behaviour.js
 var uiAssets embed.FS
 
 func uiAssetsHandler() http.Handler {

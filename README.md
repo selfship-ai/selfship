@@ -135,6 +135,16 @@ Before a new or changed skill is shown, Selfship checks it against the sessions 
 
 Skills you accept, ignore, or edit are never changed by later passes.
 
+### Behaviour
+
+The Behaviour page at `http://127.0.0.1:45117/behaviour` shows how and why you steer your coding agents across multi-turn sessions:
+
+- **Key insights** highlighting your top friction driver, how failed tool calls affect distrust, which work types trigger POV or scope adjustments, and your most repeated workflow.
+- **Common workflows** (recurring 3–5 step sequences such as `Build → Verify → Ship`), showing the top patterns with an option to expand all workflows.
+- **Decision drivers, steering moves, triggers, and chains** across all post-agent turns.
+
+Behaviour analysis runs automatically after `selfship sync`, after skill discovery passes (`selfship analyse` / **Analyse Now**), and every 6 hours, using the decision provider configured under **Settings → Step labels** (TypeSafe or OpenRouter). Labels are cached locally by content hash so incremental runs only call the provider for new turns.
+
 ## Updates
 
 Selfship updates itself. The daemon checks GitHub for a new release once a day. When it finds one, it downloads it, checks it against the release's `checksums.txt`, runs the new binary once to confirm it starts, then replaces `selfship` and `selfship-bridge` and restarts. If the new version does not answer on its port within two starts, the daemon puts the previous binaries back and does not install that version again on its own.
