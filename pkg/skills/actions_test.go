@@ -304,3 +304,16 @@ func TestGroupStripsCursorTimestamps(t *testing.T) {
 		t.Fatalf("steps = %+v", steps)
 	}
 }
+
+func TestGroupStripsClaudeCodeWrappers(t *testing.T) {
+	ds := Group([]TurnRow{
+		{ID: 1, Tool: "claude_code", SessionID: "s", Kind: "user_text", Text: "deploy it"},
+		{ID: 2, Tool: "claude_code", SessionID: "s", Kind: "assistant_text", Text: "Deploying."},
+		{ID: 3, Tool: "claude_code", SessionID: "s", Kind: "user_text", Text: "[handback-send-enforce] Your report has not been delivered."},
+		{ID: 4, Tool: "claude_code", SessionID: "s", Kind: "user_text", Text: "The user sent a new message while you were working:\nno, the other cluster"},
+	})
+	steps := Steps(ds[0])
+	if len(steps) != 2 || steps[0].Outcome != OutcomeCorrected || steps[1].User != "no, the other cluster" {
+		t.Fatalf("steps = %+v", steps)
+	}
+}

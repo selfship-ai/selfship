@@ -17,7 +17,7 @@ templ settingsPageView(page settingsPage) {
 					</header>
 					if page.Saved {
 						<div role="alert" class="settings-banner settings-banner--success">
-							<span>Saved. The evaluation model applies on its next call and update settings within a minute. Other settings apply the next time Selfship starts.</span>
+							<span>Saved. The evaluation model applies on its next call, step labels on the next discovery pass, and update settings within a minute. Other settings apply the next time Selfship starts.</span>
 						</div>
 					}
 					if page.Error != "" {
@@ -225,6 +225,27 @@ templ settingsPageView(page settingsPage) {
 										>List models</button>
 										<p class="settings-hint" id="endpoint-note"></p>
 									</div>
+								</div>
+							</div>
+							<div class="settings-card" id="settings-labels">
+								<div class="settings-card-intro">
+									<h3 class="settings-card-title">Step labels</h3>
+									<p class="settings-card-desc">{ page.LabelsStatus }</p>
+									<p class="settings-card-desc">Skill discovery labels each step of a chat by your next message: corrected, success, or neutral. Word lists run on this machine and miss most corrections. TypeSafe's Jev model reads what you and the agent said in that chat, without tool calls and with common secret formats removed, and catches far more of them.</p>
+								</div>
+								<div class="settings-fields">
+									<label class="settings-field">
+										<span class="settings-field-label">Label steps with</span>
+										<select class="settings-control settings-control--select" name="labels_classifier">
+											<option value="words" selected?={ page.Labels.Classifier != "llm" }>Word lists</option>
+											<option value="llm" selected?={ page.Labels.Classifier == "llm" }>TypeSafe Jev</option>
+										</select>
+									</label>
+									<label class="settings-field">
+										<span class="settings-field-label">TypeSafe API key</span>
+										<input class="settings-control" type="password" name="typesafe_key" autocomplete="off" placeholder={ typesafeKeyPlaceholder(page) }/>
+									</label>
+									<p class="settings-hint">The key is stored in ~/.selfship/sship-oss/typesafe_key, not in config.yml. With Jev on, chat text is sent to TypeSafe.</p>
 								</div>
 							</div>
 						</section>
