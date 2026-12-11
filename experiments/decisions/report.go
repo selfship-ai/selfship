@@ -97,6 +97,7 @@ type data struct {
 	BaseAcc, ModelAcc float64
 	TestN             int
 	RespKeys          []seg
+	Engine            engineData
 }
 
 type cell struct {
@@ -373,6 +374,9 @@ func report(db *sql.DB, path string) error {
 	// Does knowing the context predict the next choice? Train on the first
 	// 70% of decisions in time, test on the rest.
 	D.BaseAcc, D.ModelAcc, D.TestN = predict(decided)
+	if D.Engine, err = engineSection(db); err != nil {
+		return err
+	}
 
 	f, err := os.Create(path)
 	if err != nil {

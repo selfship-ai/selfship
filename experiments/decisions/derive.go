@@ -14,7 +14,7 @@ type dstep struct {
 	id, session         int64
 	idx                 int
 	repo, at            string
-	user, next          string
+	user, next, agent   string
 	outcome             string
 	files               map[string]bool
 	words               map[string]bool
@@ -45,6 +45,7 @@ func loadSteps(db *sql.DB) ([]*dstep, error) {
 				d.files[f] = true
 			}
 		}
+		d.agent = last
 		d.words = contentWords(d.user)
 		if strings.TrimSpace(d.user) != "" {
 			d.intent = cached(db, intentQ, "[Person]\n"+tail(d.user, 3000))

@@ -139,10 +139,38 @@ table.data td:first-child,table.data th:first-child{text-align:left}
 </div>
 <div class="callout"><b>Does any of this predict you?</b> On the latest 30% of decisions ({{.TestN}}), guessing the most common answer is right {{printf "%.0f" .BaseAcc}}% of the time. A table learned from earlier decisions (offer kind × what you were doing) is right {{printf "%.0f" .ModelAcc}}% of the time.{{if gt .ModelAcc .BaseAcc}} What you were doing helps a little.{{else}} So the coarse labels do <b>not</b> predict you better than guessing.{{end}} Whether you take an offer depends on what it says and on your goal at that moment, not on its category. The next version should test the stated whys directly: does an offer that breaks one of them (unverified claim, extra scope, jargon) get passed over more often?</div>
 
+{{with .Engine}}{{if .Ran}}
+<h2>5 · The why engine: do your whys predict you?</h2>
+<p class="sub">The engine replays your {{.Decisions}} answered offers in time order. At each one it uses only what came before: the whys you had stated in 3+ sessions, plus each why's track record. It predicts, sees what you did, and updates. A broad why that predicts well only in one situation grows a narrower child why. A why that keeps missing is retired.</p>
+<h3>Test 1 · Will you take the offer?</h3>
+<div class="card" style="overflow-x:auto">
+<table class="data" style="width:100%"><tr><th>Predictor</th><th>How it decides</th><th>Right</th><th>on takes</th><th>on passes</th><th>1st qtr</th><th>2nd</th><th>3rd</th><th>4th</th></tr>
+{{range .Models}}<tr><td><b>{{.Name}}</b></td><td style="text-align:left">{{.Desc}}</td><td><b>{{printf "%.1f" .Acc}}%</b></td><td>{{printf "%.0f" .Takes}}%</td><td>{{printf "%.0f" .Passes}}%</td><td>{{printf "%.0f" (index .Q 0)}}%</td><td>{{printf "%.0f" (index .Q 1)}}%</td><td>{{printf "%.0f" (index .Q 2)}}%</td><td>{{printf "%.0f" (index .Q 3)}}%</td></tr>{{end}}
+</table>
+<p class="small">Quarters are your decisions in time order. Coin-flip territory throughout: no predictor gets far past 54%, and adding the whys doesn't move it. Jev with no whys says "take" almost every time. Given the whys, it predicts more passes, but not more correctly.</p></div>
+<div class="callout"><b>Reading:</b> your whys don't decide <em>whether</em> you take an offer. That mostly turns on whether you understand it yet and what else is urgent (section 1). So the engine asks the whys a sharper question.</div>
+<h3>Test 2 · Which principle will your reply insist on?</h3>
+<p class="sub">Before seeing your reply, the engine names the known why the offer goes against, but only once that why has earned it (its past hits beat its base rate by half again). Jev then reads your actual reply. Of {{.Decisions}} replies, {{.Insisted}} insisted on one of the principles.</p>
+<div class="grid g2">
+<div class="card"><h3>Overall</h3>
+<p>The engine named a why {{.EngineNamed}} times and was right {{.EngineHits}} times. By chance (each why's base rate) it would have been right about {{printf "%.0f" .EngineExpected}} times.</p>
+<p class="small">Second half of your history: right {{printf "%.1f" .Half2Engine}}% when it named one ({{.Half2EngineN}} cases), against {{printf "%.1f" .Half2Base}}% for always naming your most common principle ({{.Half2BaseN}} cases).</p></div>
+<div class="card"><h3>Per why: hits against chance</h3>
+<table class="data" style="width:100%"><tr><th>Why the offer went against</th><th>Named</th><th>Hits</th><th>By chance</th><th>Lift</th></tr>
+{{range .Lifts}}<tr><td>{{.Title}}</td><td>{{.Named}}</td><td>{{.Hits}}</td><td>{{printf "%.1f" .Expected}}</td><td>{{if gt .Lift 0.0}}<b>{{printf "%.1f" .Lift}}×</b>{{else if lt .Named 8}}too few{{else}}0×{{end}}</td></tr>{{end}}</table></div>
+</div>
+<h3 style="margin-top:22px">The why ledger at the end of the replay</h3>
+<div class="card" style="overflow-x:auto"><p class="small" style="margin-top:0">"Pass when against" = how often you passed when an offer went against it. "Take when it fits" = how often you took an offer that served it. Children are a parent narrowed to one situation, grown when they predicted clearly better than the parent.</p>
+<table class="data" style="width:100%"><tr><th>Why</th><th>Situation</th><th>Pass when against</th><th>Take when it fits</th><th>Used</th><th>Status</th></tr>
+{{range .Ledger}}<tr><td>{{.Title}}</td><td>{{.Context}}</td><td>{{.Against}}</td><td>{{.Fit}}</td><td>{{.Used}}</td><td>{{.Status}}</td></tr>{{end}}</table>
+<p class="small">{{.Grown}} narrower whys grown, {{.Retired}} retired.</p></div>
+{{end}}{{end}}
+
 <h2>How this was built</h2>
 <div class="card small">
 <p>Read-only from <code>selfship.db</code>; sessions split into steps by <code>pkg/skills</code>. Jev (choice calls, secrets redacted) labelled: your intent per message, the agent's closing offer, your response to it, the reason you passed, and which layer and theme each reason sentence belongs to. In total about 12k calls, cached by text hash. The candidate themes were drafted once from a sample of your reason sentences; in the full design a generative model proposes and revises them each pass, and Jev keeps assigning evidence. The goal tree uses rules: taking an offer goes deeper; otherwise steps are matched to open threads by shared files and words.</p>
-<p><b>Known limits.</b> Labels were spot-checked, not measured; "Fix 1 and 2" counts as taking an offer even when the agent offered three. Cursor's "Implement the plan as specified" is boilerplate the editor inserts, and it counts as taking an offer. Stated whys have no contradicting evidence yet (they only count support). The step outcome before a decision uses the word lists, so most steps read neutral. All of this stays on this machine.</p>
+<p><b>Known limits.</b> Labels were spot-checked, not measured; "Fix 1 and 2" counts as taking an offer even when the agent offered three. Cursor's "Implement the plan as specified" is boilerplate the editor inserts, and it counts as taking an offer. Stated whys have no contradicting evidence yet (they only count support). The step outcome before a decision uses the word lists, so most steps read neutral. The candidate themes were drafted after reading sentences from your whole history, so the engine's time-ordering applies to evidence, not to the theme names. All of this stays on this machine.</p>
+<p><b>Next (TODO.md).</b> Update the themes from the data each pass. Build a better goal tree.</p>
 </div>
 </main></div>
 <div id="tip"></div>

@@ -82,6 +82,8 @@ func main() {
 		err = dumpReasons(out, os.Args[2])
 	case "themes":
 		err = labelThemes(out, home)
+	case "engine":
+		err = runEngine(out, home)
 	case "derive":
 		err = derive(out)
 	case "report":
