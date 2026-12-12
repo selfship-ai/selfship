@@ -47,9 +47,12 @@ func TestBehaviourPageRendersInsightsWorkflowsAndToggle(t *testing.T) {
 		Whys: []behaviour.BarRow{
 			{Key: "ready_to_advance", Label: "Ready to advance", Count: 150, Pct: 33.3},
 			{Key: "distrust_or_error", Label: "Distrust or error", Count: 100, Pct: 22.2, IsFriction: true},
+			{Key: "needs_research", Label: "Needs more research", Count: 80, Pct: 18},
 		},
 		DecisionTypes: []behaviour.BarRow{
 			{Key: "pivot", Label: "Pivot / next task", Count: 100, Pct: 20},
+			{Key: "verify_first", Label: "Verify first", Count: 80, Pct: 16},
+			{Key: "approve_ship", Label: "Approve & ship", Count: 60, Pct: 12},
 		},
 	})
 	if err := store.FinishBehaviourRun(time.Now().UTC(), 0, "ok", "", 100, 450, string(raw)); err != nil {
@@ -91,6 +94,11 @@ func TestBehaviourPageRendersInsightsWorkflowsAndToggle(t *testing.T) {
 		"Show all 8 workflows",
 		"Why you make decisions",
 		"How you steer",
+		`class="beh-radar"`,
+		`data-radar-tip="Ready to advance"`,
+		`data-radar-meta="33% · 150"`,
+		"Ready to advance 33%",
+		"Pivot / next task 20%",
 		`src="/static/behaviour.js"`,
 		`id="more-workflows" hidden`,
 	} {

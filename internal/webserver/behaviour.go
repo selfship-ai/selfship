@@ -3,6 +3,7 @@ package webserver
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"strings"
 
@@ -124,6 +125,172 @@ func behWorkflowCount(wf behaviour.Workflow) string {
 		return fmt.Sprintf("%d pass through · %d whole", wf.Sessions, wf.WholeSessions)
 	}
 	return fmt.Sprintf("%d pass through", wf.Sessions)
+}
+
+type radarSpoke struct {
+	X1, Y1, X2, Y2 float64
+}
+
+type radarLabel struct {
+	X, Y         float64
+	Anchor       string
+	Lines        []string
+	Title        string
+	DotX, DotY   float64
+	DotClass     string
+	SwatchClass  string
+	Legend       string
+	LegendMeta   string
+	LegendDetail string
+}
+
+type radarScale struct {
+	X, Y float64
+	Text string
+}
+
+type radarChart struct {
+	Rings  []string
+	Spokes []radarSpoke
+	Shape  string
+	Labels []radarLabel
+	Scales []radarScale
+	Class  string
+	Label  string
+	CX, CY float64
+}
+
+// behRadar lays out one distribution as a radar chart. The axis runs to the
+// next 10% at or above the largest share, so a 34% peak is not a speck on a
+// 0–100 scale. Fewer than three rows cannot form a polygon.
+func behRadar(rows []behaviour.BarRow, kind string) (radarChart, bool) {
+	if len(rows) < 3 {
+		return radarChart{}, false
+	}
+	maxPct := 0.0
+	for _, row := range rows {
+		if row.Pct > maxPct {
+			maxPct = row.Pct
+		}
+	}
+	if maxPct <= 0 {
+		return radarChart{}, false
+	}
+	axis := math.Ceil(maxPct/10) * 10
+	if axis < 10 {
+		axis = 10
+	}
+	const (
+		cx     = 320.0
+		cy     = 250.0
+		radius = 150.0
+	)
+	n := len(rows)
+	at := func(i int, frac float64) (float64, float64) {
+		ang := -math.Pi/2 + 2*math.Pi*float64(i)/float64(n)
+		return cx + radius*frac*math.Cos(ang), cy + radius*frac*math.Sin(ang)
+	}
+	chart := radarChart{Class: "beh-radar-shape--" + kind, CX: cx, CY: cy}
+	var shape []string
+	var summary []string
+	for i, row := range rows {
+		x1, y1 := at(i, 1)
+		chart.Spokes = append(chart.Spokes, radarSpoke{X1: cx, Y1: cy, X2: x1, Y2: y1})
+		frac := row.Pct / axis
+		if frac < 0 {
+			frac = 0
+		}
+		if frac > 1 {
+			frac = 1
+		}
+		dx, dy := at(i, frac)
+		shape = append(shape, fmt.Sprintf("%.1f,%.1f", dx, dy))
+		ang := -math.Pi/2 + 2*math.Pi*float64(i)/float64(n)
+		lx := cx + radius*1.28*math.Cos(ang)
+		ly := cy + radius*1.28*math.Sin(ang)
+		anchor := "middle"
+		switch {
+		case math.Cos(ang) > 0.35:
+			anchor = "start"
+		case math.Cos(ang) < -0.35:
+			anchor = "end"
+		}
+		dotClass := "beh-radar-dot--" + kind
+		swatch := dotClass
+		if kind == "why" {
+			if row.IsFriction {
+				dotClass = "beh-radar-dot--friction"
+			} else {
+				dotClass = "beh-radar-dot--progress"
+			}
+			swatch = dotClass
+		}
+		title := fmt.Sprintf("%s, %s, %d", row.Label, behPct(row.Pct), row.Count)
+		if row.Description != "" {
+			title += ". " + row.Description
+		}
+		chart.Labels = append(chart.Labels, radarLabel{
+			X: lx, Y: ly, Anchor: anchor,
+			Lines: radarLines(row.Label),
+			Title: title,
+			DotX:  dx, DotY: dy, DotClass: dotClass, SwatchClass: swatch,
+			Legend:       row.Label,
+			LegendMeta:   fmt.Sprintf("%s · %d", behPct(row.Pct), row.Count),
+			LegendDetail: row.Description,
+		})
+		summary = append(summary, fmt.Sprintf("%s %s", row.Label, behPct(row.Pct)))
+	}
+	chart.Shape = strings.Join(shape, " ")
+	chart.Label = strings.Join(summary, ", ")
+	for _, frac := range []float64{0.25, 0.5, 0.75, 1} {
+		var pts []string
+		for i := 0; i < n; i++ {
+			x, y := at(i, frac)
+			pts = append(pts, fmt.Sprintf("%.1f,%.1f", x, y))
+		}
+		chart.Rings = append(chart.Rings, strings.Join(pts, " "))
+		// Sit the ring labels in the wedge between the first two spokes so they
+		// do not cover the largest vertex, which is drawn on the top spoke.
+		ang := -math.Pi/2 + math.Pi/float64(n)
+		chart.Scales = append(chart.Scales, radarScale{
+			X:    cx + radius*frac*math.Cos(ang),
+			Y:    cy + radius*frac*math.Sin(ang),
+			Text: fmt.Sprintf("%.0f%%", axis*frac),
+		})
+	}
+	return chart, true
+}
+
+func radarLines(label string) []string {
+	if i := strings.Index(label, " / "); i >= 0 {
+		return []string{label[:i], strings.TrimSpace(label[i+3:])}
+	}
+	if len([]rune(label)) <= 16 {
+		return []string{label}
+	}
+	runes := []rune(label)
+	mid := len(runes) / 2
+	best := -1
+	for i, r := range runes {
+		if r == ' ' && (best < 0 || absInt(i-mid) < absInt(best-mid)) {
+			best = i
+		}
+	}
+	if best <= 0 {
+		return []string{label}
+	}
+	return []string{string(runes[:best]), strings.TrimSpace(string(runes[best+1:]))}
+}
+
+func absInt(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+func behF(v float64) string {
+	return fmt.Sprintf("%.1f", v)
 }
 
 func behWorkflowWidth(sessions, maxSess int) string {

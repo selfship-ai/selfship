@@ -109,52 +109,8 @@ templ behaviourPageView(page behaviourPage) {
 							</div>
 						</section>
 					}
-					<section class="settings-section" id="beh-whys">
-						<h2 class="settings-section-title">Why you make decisions</h2>
-						<div class="settings-card">
-							<div class="beh-bars">
-								for _, row := range page.Summary.Whys {
-									<div class="beh-bar-row">
-										<div class="beh-bar-head">
-											<span class="beh-bar-label">{ row.Label }</span>
-											<span class="beh-bar-meta">{ behPct(row.Pct) } · { fmt.Sprint(row.Count) }</span>
-										</div>
-										<div class="beh-bar-track">
-											if row.IsFriction {
-												<div class="beh-bar-fill beh-bar-fill--friction" style={ behBarWidth(row.Pct) }></div>
-											} else {
-												<div class="beh-bar-fill beh-bar-fill--progress" style={ behBarWidth(row.Pct) }></div>
-											}
-										</div>
-										if row.Description != "" {
-											<p class="beh-bar-desc">{ row.Description }</p>
-										}
-									</div>
-								}
-							</div>
-						</div>
-					</section>
-					<section class="settings-section" id="beh-steering">
-						<h2 class="settings-section-title">How you steer</h2>
-						<div class="settings-card">
-							<div class="beh-bars">
-								for _, row := range page.Summary.DecisionTypes {
-									<div class="beh-bar-row">
-										<div class="beh-bar-head">
-											<span class="beh-bar-label">{ row.Label }</span>
-											<span class="beh-bar-meta">{ behPct(row.Pct) } · { fmt.Sprint(row.Count) }</span>
-										</div>
-										<div class="beh-bar-track">
-											<div class="beh-bar-fill" style={ behBarWidth(row.Pct) }></div>
-										</div>
-										if row.Description != "" {
-											<p class="beh-bar-desc">{ row.Description }</p>
-										}
-									</div>
-								}
-							</div>
-						</div>
-					</section>
+					@behaviourDistribution("beh-whys", "Why you make decisions", "why", page.Summary.Whys)
+					@behaviourDistribution("beh-steering", "How you steer", "steer", page.Summary.DecisionTypes)
 					<section class="settings-section" id="beh-details">
 						<h2 class="settings-section-title">Triggers &amp; loops</h2>
 						if len(page.Summary.TriggersByFailure) > 0 {
@@ -195,6 +151,95 @@ templ behaviourPageView(page behaviourPage) {
 			<script src="/static/behaviour.js"></script>
 		</div>
 	}
+}
+
+templ behaviourDistribution(id, title, kind string, rows []behaviour.BarRow) {
+	<section class="settings-section" id={ id }>
+		<h2 class="settings-section-title">{ title }</h2>
+		<div class="settings-card">
+			if chart, ok := behRadar(rows, kind); ok {
+				<div class="beh-radar-card">
+					<svg class="beh-radar" viewBox="0 0 640 500" role="img" aria-label={ chart.Label }>
+						for _, ring := range chart.Rings {
+							<polygon class="beh-radar-ring" points={ ring }></polygon>
+						}
+						for _, sp := range chart.Spokes {
+							<line class="beh-radar-spoke" x1={ behF(sp.X1) } y1={ behF(sp.Y1) } x2={ behF(sp.X2) } y2={ behF(sp.Y2) }></line>
+						}
+						<polygon class={ "beh-radar-shape", chart.Class } points={ chart.Shape }></polygon>
+						for _, sc := range chart.Scales {
+							<text class="beh-radar-scale" x={ behF(sc.X) } y={ behF(sc.Y) }>{ sc.Text }</text>
+						}
+						for _, lb := range chart.Labels {
+							<text class="beh-radar-label" text-anchor={ lb.Anchor }>
+								if len(lb.Lines) == 1 {
+									<tspan x={ behF(lb.X) } y={ behF(lb.Y) }>{ lb.Lines[0] }</tspan>
+								} else {
+									<tspan x={ behF(lb.X) } y={ behF(lb.Y - 8) }>{ lb.Lines[0] }</tspan>
+									<tspan x={ behF(lb.X) } y={ behF(lb.Y + 8) }>{ lb.Lines[1] }</tspan>
+								}
+							</text>
+						}
+						for i, lb := range chart.Labels {
+							<g
+								class="beh-radar-point"
+								data-radar-chart={ kind }
+								data-radar-index={ fmt.Sprint(i) }
+								data-radar-tip={ lb.Legend }
+								data-radar-meta={ lb.LegendMeta }
+								data-radar-detail={ lb.LegendDetail }
+							>
+								<line class="beh-radar-hit" x1={ behF(chart.CX) } y1={ behF(chart.CY) } x2={ behF(lb.X) } y2={ behF(lb.Y) }></line>
+								<line class="beh-radar-ray" x1={ behF(chart.CX) } y1={ behF(chart.CY) } x2={ behF(lb.DotX) } y2={ behF(lb.DotY) }></line>
+								<circle class="beh-radar-hit-pad" cx={ behF(lb.DotX) } cy={ behF(lb.DotY) } r="14"></circle>
+								<circle class={ "beh-radar-dot", lb.DotClass } cx={ behF(lb.DotX) } cy={ behF(lb.DotY) } r="4.5"></circle>
+							</g>
+						}
+					</svg>
+					<ul class="beh-radar-legend">
+						for i, lb := range chart.Labels {
+							<li
+								data-radar-chart={ kind }
+								data-radar-index={ fmt.Sprint(i) }
+								data-radar-tip={ lb.Legend }
+								data-radar-meta={ lb.LegendMeta }
+								data-radar-detail={ lb.LegendDetail }
+							>
+								<span class="beh-radar-key">
+									<span class={ "beh-radar-swatch", lb.SwatchClass }></span>
+									<span>{ lb.Legend }</span>
+								</span>
+								<span class="beh-radar-meta">{ lb.LegendMeta }</span>
+							</li>
+						}
+					</ul>
+				</div>
+			} else {
+				<div class="beh-bars">
+					for _, row := range rows {
+						<div class="beh-bar-row">
+							<div class="beh-bar-head">
+								<span class="beh-bar-label">{ row.Label }</span>
+								<span class="beh-bar-meta">{ behPct(row.Pct) } · { fmt.Sprint(row.Count) }</span>
+							</div>
+							<div class="beh-bar-track">
+								if row.IsFriction {
+									<div class="beh-bar-fill beh-bar-fill--friction" style={ behBarWidth(row.Pct) }></div>
+								} else if kind == "steer" {
+									<div class="beh-bar-fill" style={ behBarWidth(row.Pct) }></div>
+								} else {
+									<div class="beh-bar-fill beh-bar-fill--progress" style={ behBarWidth(row.Pct) }></div>
+								}
+							</div>
+							if row.Description != "" {
+								<p class="beh-bar-desc">{ row.Description }</p>
+							}
+						</div>
+					}
+				</div>
+			}
+		</div>
+	</section>
 }
 
 templ behaviourWorkflowRow(wf behaviour.Workflow, maxSess int) {

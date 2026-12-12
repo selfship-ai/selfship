@@ -1415,6 +1415,152 @@ details {
   text-align: right;
   white-space: nowrap;
 }
+.beh-radar-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(13rem, 0.8fr);
+  gap: 0.25rem 1rem;
+  align-items: center;
+  padding: 0.5rem 1rem 0.85rem;
+}
+.beh-radar {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.beh-radar-ring {
+  fill: none;
+  stroke: color-mix(in oklab, var(--color-base-content) 16%, transparent);
+  stroke-width: 1;
+}
+.beh-radar-spoke {
+  stroke: color-mix(in oklab, var(--color-base-content) 14%, transparent);
+  stroke-width: 1;
+}
+.beh-radar-shape--why {
+  fill: color-mix(in oklab, var(--color-success, #16a34a) 30%, transparent);
+  stroke: var(--color-success, #16a34a);
+  stroke-width: 2;
+}
+.beh-radar-shape--steer {
+  fill: color-mix(in oklab, var(--color-primary, #2563eb) 30%, transparent);
+  stroke: var(--color-primary, #2563eb);
+  stroke-width: 2;
+}
+.beh-radar-dot--friction { fill: var(--color-warning, #d97706); }
+.beh-radar-dot--progress { fill: var(--color-success, #16a34a); }
+.beh-radar-dot--steer { fill: var(--color-primary, #2563eb); }
+.beh-radar-label,
+.beh-radar-scale {
+  pointer-events: none;
+}
+.beh-radar-label {
+  fill: var(--color-base-content);
+  font-size: 13px;
+  font-family: var(--font-sans, sans-serif);
+}
+.beh-radar-hit,
+.beh-radar-hit-pad {
+  stroke: transparent;
+  fill: transparent;
+}
+.beh-radar-hit {
+  stroke-width: 22;
+}
+.beh-radar-ray {
+  stroke: transparent;
+  stroke-width: 1.5;
+}
+.beh-radar-point.is-hot .beh-radar-ray {
+  stroke: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+}
+.beh-radar-point.is-hot .beh-radar-dot {
+  stroke: var(--color-base-100, #fff);
+  stroke-width: 2;
+}
+.beh-radar-legend li {
+  padding: 0.15rem 0.35rem;
+  margin: 0 -0.35rem;
+  border-radius: 0.4rem;
+}
+.beh-radar-legend li.is-hot {
+  background: color-mix(in oklab, var(--color-base-content) 8%, transparent);
+}
+#beh-radar-tip {
+  position: fixed;
+  z-index: 40;
+  max-width: 18rem;
+  padding: 0.45rem 0.65rem 0.5rem;
+  border-radius: 0.55rem;
+  border: 1px solid color-mix(in oklab, var(--color-base-content) 16%, transparent);
+  background: var(--color-base-200, #1c1c22);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.32);
+  pointer-events: none;
+  color: var(--color-base-content);
+}
+#beh-radar-tip strong {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+#beh-radar-tip span {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 0.75rem;
+  color: color-mix(in oklab, var(--color-base-content) 72%, transparent);
+}
+#beh-radar-tip p {
+  margin: 0.35rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: color-mix(in oklab, var(--color-base-content) 68%, transparent);
+}
+.beh-radar-scale {
+  fill: color-mix(in oklab, var(--color-base-content) 48%, transparent);
+  font-size: 11px;
+  font-family: var(--font-sans, sans-serif);
+}
+.beh-radar-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.beh-radar-legend li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.8125rem;
+}
+.beh-radar-key {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  min-width: 0;
+}
+.beh-radar-swatch {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  flex: none;
+  transform: translateY(1px);
+}
+.beh-radar-swatch.beh-radar-dot--friction { background: var(--color-warning, #d97706); }
+.beh-radar-swatch.beh-radar-dot--progress { background: var(--color-success, #16a34a); }
+.beh-radar-swatch.beh-radar-dot--steer { background: var(--color-primary, #2563eb); }
+.beh-radar-meta {
+  flex: none;
+  font-size: 0.75rem;
+  color: color-mix(in oklab, var(--color-base-content) 64%, transparent);
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .beh-radar-card {
+    grid-template-columns: 1fr;
+  }
+}
 .beh-bars {
   display: flex;
   flex-direction: column;
