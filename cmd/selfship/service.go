@@ -211,7 +211,7 @@ func waitHealthy(addr, logPath string, logOffset int64, noted *bool) error {
 			return errors.New(msg)
 		}
 		if noted != nil && !*noted && time.Since(started) > 3*time.Second {
-			fmt.Fprintln(os.Stderr, "selfship is opening its database. A large database can take a minute.")
+			fmt.Fprintln(os.Stderr, "Selfship is doing housekeeping. This may take a few minutes.")
 			*noted = true
 		}
 		time.Sleep(300 * time.Millisecond)

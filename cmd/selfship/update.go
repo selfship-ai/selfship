@@ -115,7 +115,7 @@ func runUpdate() int {
 			fmt.Fprintf(os.Stderr, "selfship: the daemon did not come back: %v\n", err)
 			return 1
 		}
-		fmt.Println("The daemon is running the new version.")
+		fmt.Printf("Selfship is updated to the latest version %s.\n", rel.Version)
 	case daemonAnswers():
 		fmt.Println("A daemon outside the boot service is running the old version. Restart it to use the new one.")
 	default:
