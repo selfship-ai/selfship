@@ -43,8 +43,13 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 
 	services := []service.Runner{ws, mcpServer}
 
+	autoAlign := behaviour.NewAutoAlignWorker(store, logger.With("component", "autoalign"))
+
 	eventBus.Subscribe("session.ingested", func(ctx context.Context, evt webserver.Event) {
 		logger.Debug("session.ingested event", "payload", fmt.Sprintf("%T", evt.Payload))
+		if sess, ok := evt.Payload.(storage.Session); ok {
+			autoAlign.Enqueue(sess.Tool, sess.SessionID)
+		}
 	})
 
 	// Ensure spool dir exists
@@ -69,6 +74,10 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	})
 	g.Go(func() error {
 		behaviour.Loop(ctx, store, logger.With("component", "behaviour"))
+		return nil
+	})
+	g.Go(func() error {
+		autoAlign.Run(ctx)
 		return nil
 	})
 	for _, svc := range services {

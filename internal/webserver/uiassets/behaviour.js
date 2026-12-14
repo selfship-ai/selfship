@@ -76,6 +76,17 @@
   });
 
   document.addEventListener("click", (event) => {
+    const link = event.target.closest(".aa-session-link");
+    if (link) {
+      const row = link.closest(".aa-session-row");
+      if (row) {
+        document.querySelectorAll(".aa-session-row.is-selected").forEach((el) => {
+          el.classList.remove("is-selected");
+        });
+        row.classList.add("is-selected");
+      }
+      return;
+    }
     const btn = event.target.closest("#toggle-workflows");
     if (!btn) return;
     const more = document.getElementById("more-workflows");
@@ -96,7 +107,7 @@
         return;
       }
       try {
-        const res = await fetch("/behaviour", { headers: { "X-Requested-With": "poll" } });
+        const res = await fetch(window.location.pathname + window.location.search, { headers: { "X-Requested-With": "poll" } });
         if (!res.ok) return;
         const doc = new DOMParser().parseFromString(await res.text(), "text/html");
         const nextStatus = doc.getElementById("behaviour-status");

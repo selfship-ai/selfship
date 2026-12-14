@@ -54,11 +54,13 @@ var ErrModelUnconfigured = errors.New("skills: model is not configured")
 // set on the first turn of a step by clipping, so a clipped dialogue keeps
 // the labels of the full one.
 type Turn struct {
-	Role    string   `json:"role"` // user or assistant
-	Text    string   `json:"text"`
-	Actions []Action `json:"actions,omitempty"`
-	Outcome string   `json:"outcome,omitempty"`
-	Omitted int      `json:"omitted,omitempty"`
+	Role      string   `json:"role"` // user or assistant
+	Text      string   `json:"text"`
+	Actions   []Action `json:"actions,omitempty"`
+	Outcome   string   `json:"outcome,omitempty"`
+	Omitted   int      `json:"omitted,omitempty"`
+	RowID     int64    `json:"-"`
+	CreatedAt string   `json:"-"`
 }
 
 // Dialogue is one session of spoken turns.
@@ -143,6 +145,7 @@ type TurnRow struct {
 	Kind      string
 	Text      string
 	Seq       int
+	CreatedAt string
 
 	ToolName   string
 	ToolCallID string
@@ -207,7 +210,7 @@ func Group(rows []TurnRow) []Dialogue {
 				// repeated after tool calls is a new turn and is kept.
 				continue
 			}
-			d.Turns = append(d.Turns, Turn{Role: role, Text: text})
+			d.Turns = append(d.Turns, Turn{Role: role, Text: text, RowID: row.ID, CreatedAt: row.CreatedAt})
 			if row.ID > d.MaxID {
 				d.MaxID = row.ID
 			}

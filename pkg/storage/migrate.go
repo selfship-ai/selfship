@@ -5,7 +5,7 @@ import (
 )
 
 // legacyMessageBackfillVersion is recorded by backfillLegacyMessages, not by the
-// SQL list below. The next SQL migration is 17.
+// SQL list below. The next SQL migration is 20.
 const legacyMessageBackfillVersion = 9
 
 // migrations are applied in order. Each version runs once inside a transaction.
@@ -467,6 +467,124 @@ CREATE TABLE IF NOT EXISTS behaviour_runs (
 );
 
 INSERT OR IGNORE INTO behaviour_runs (id) VALUES (1);
+`},
+	{18, "autoalign", `
+CREATE TABLE IF NOT EXISTS autoalign_turns (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_rowid INTEGER NOT NULL DEFAULT 0,
+    tool TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    turn_idx INTEGER NOT NULL,
+    agent_message_id INTEGER NOT NULL DEFAULT 0,
+    human_message_id INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'pending',
+    mode TEXT NOT NULL DEFAULT 'empirical',
+    model TEXT NOT NULL DEFAULT '',
+    work_type TEXT NOT NULL DEFAULT '',
+    prev_failed INTEGER NOT NULL DEFAULT 0,
+    phase TEXT NOT NULL DEFAULT '',
+    prev_why TEXT NOT NULL DEFAULT '',
+    prev_user_excerpt TEXT NOT NULL DEFAULT '',
+    agent_excerpt TEXT NOT NULL DEFAULT '',
+    steering_json TEXT NOT NULL DEFAULT '[]',
+    why_json TEXT NOT NULL DEFAULT '[]',
+    attributions_json TEXT NOT NULL DEFAULT '[]',
+    evidence_json TEXT NOT NULL DEFAULT '[]',
+    matched_turns INTEGER NOT NULL DEFAULT 0,
+    total_turns INTEGER NOT NULL DEFAULT 0,
+    actual_reply_excerpt TEXT NOT NULL DEFAULT '',
+    actual_dtype TEXT NOT NULL DEFAULT '',
+    actual_why TEXT NOT NULL DEFAULT '',
+    actual_source TEXT NOT NULL DEFAULT '',
+    hit_dtype_top1 INTEGER NOT NULL DEFAULT 0,
+    hit_dtype_top3 INTEGER NOT NULL DEFAULT 0,
+    hit_why_top1 INTEGER NOT NULL DEFAULT 0,
+    hit_why_top3 INTEGER NOT NULL DEFAULT 0,
+    predicted_at TEXT NOT NULL DEFAULT '',
+    evaluated_at TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT '',
+    UNIQUE(tool, session_id, turn_idx)
+);
+CREATE INDEX IF NOT EXISTS idx_autoalign_turns_session ON autoalign_turns(tool, session_id, turn_idx);
+CREATE INDEX IF NOT EXISTS idx_autoalign_turns_status_updated ON autoalign_turns(status, updated_at DESC);
+`},
+	{19, "autoalign_cycles", `
+CREATE TABLE IF NOT EXISTS autoalign_cycles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at TEXT NOT NULL,
+    ended_at TEXT NOT NULL DEFAULT '',
+    sessions_analysed INTEGER NOT NULL DEFAULT 0,
+    turns_analysed INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_autoalign_cycles_started ON autoalign_cycles(started_at DESC, id DESC);
+
+INSERT INTO autoalign_cycles (started_at, ended_at, sessions_analysed, turns_analysed)
+SELECT last_success_at, '', sessions_analysed, turns_analysed
+FROM behaviour_runs
+WHERE id = 1 AND last_success_at != ''
+  AND NOT EXISTS (SELECT 1 FROM autoalign_cycles);
+
+CREATE TABLE autoalign_turns_v2 (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cycle_id INTEGER NOT NULL DEFAULT 0,
+    cycle_started_at TEXT NOT NULL DEFAULT '',
+    session_rowid INTEGER NOT NULL DEFAULT 0,
+    tool TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    turn_idx INTEGER NOT NULL,
+    agent_message_id INTEGER NOT NULL DEFAULT 0,
+    human_message_id INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'pending',
+    mode TEXT NOT NULL DEFAULT 'empirical',
+    model TEXT NOT NULL DEFAULT '',
+    work_type TEXT NOT NULL DEFAULT '',
+    prev_failed INTEGER NOT NULL DEFAULT 0,
+    phase TEXT NOT NULL DEFAULT '',
+    prev_why TEXT NOT NULL DEFAULT '',
+    prev_user_excerpt TEXT NOT NULL DEFAULT '',
+    agent_excerpt TEXT NOT NULL DEFAULT '',
+    steering_json TEXT NOT NULL DEFAULT '[]',
+    why_json TEXT NOT NULL DEFAULT '[]',
+    attributions_json TEXT NOT NULL DEFAULT '[]',
+    evidence_json TEXT NOT NULL DEFAULT '[]',
+    matched_turns INTEGER NOT NULL DEFAULT 0,
+    total_turns INTEGER NOT NULL DEFAULT 0,
+    actual_reply_excerpt TEXT NOT NULL DEFAULT '',
+    actual_dtype TEXT NOT NULL DEFAULT '',
+    actual_why TEXT NOT NULL DEFAULT '',
+    actual_source TEXT NOT NULL DEFAULT '',
+    hit_dtype_top1 INTEGER NOT NULL DEFAULT 0,
+    hit_dtype_top3 INTEGER NOT NULL DEFAULT 0,
+    hit_why_top1 INTEGER NOT NULL DEFAULT 0,
+    hit_why_top3 INTEGER NOT NULL DEFAULT 0,
+    predicted_at TEXT NOT NULL DEFAULT '',
+    evaluated_at TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT '',
+    UNIQUE(cycle_id, tool, session_id, turn_idx)
+);
+
+INSERT INTO autoalign_turns_v2 (
+    id, cycle_id, cycle_started_at, session_rowid, tool, session_id, turn_idx,
+    agent_message_id, human_message_id, status, mode, model, work_type, prev_failed, phase, prev_why,
+    prev_user_excerpt, agent_excerpt, steering_json, why_json, attributions_json, evidence_json,
+    matched_turns, total_turns, actual_reply_excerpt, actual_dtype, actual_why, actual_source,
+    hit_dtype_top1, hit_dtype_top3, hit_why_top1, hit_why_top3, predicted_at, evaluated_at, updated_at
+)
+SELECT
+    id,
+    COALESCE((SELECT id FROM autoalign_cycles ORDER BY id DESC LIMIT 1), 0),
+    COALESCE((SELECT started_at FROM autoalign_cycles ORDER BY id DESC LIMIT 1), ''),
+    session_rowid, tool, session_id, turn_idx,
+    agent_message_id, human_message_id, status, mode, model, work_type, prev_failed, phase, prev_why,
+    prev_user_excerpt, agent_excerpt, steering_json, why_json, attributions_json, evidence_json,
+    matched_turns, total_turns, actual_reply_excerpt, actual_dtype, actual_why, actual_source,
+    hit_dtype_top1, hit_dtype_top3, hit_why_top1, hit_why_top3, predicted_at, evaluated_at, updated_at
+FROM autoalign_turns;
+
+DROP TABLE autoalign_turns;
+ALTER TABLE autoalign_turns_v2 RENAME TO autoalign_turns;
+CREATE INDEX IF NOT EXISTS idx_autoalign_turns_cycle_session ON autoalign_turns(cycle_id, tool, session_id, turn_idx);
+CREATE INDEX IF NOT EXISTS idx_autoalign_turns_cycle_status ON autoalign_turns(cycle_id, status, updated_at DESC);
 `},
 }
 

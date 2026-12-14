@@ -32,6 +32,7 @@ type behaviourPage struct {
 	MaxWorkflowSess    int
 	HasHoldout         bool
 	Holdout            behaviour.HoldoutMetrics
+	AutoAlign          autoAlignData
 }
 
 func (s *Server) handleBehaviour(w http.ResponseWriter, r *http.Request) {

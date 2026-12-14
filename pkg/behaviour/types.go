@@ -60,10 +60,11 @@ type MiniStat struct {
 
 // TriggerRow shows the top decision drivers for a given situation (failure, work type, agent).
 type TriggerRow struct {
-	Key   string     `json:"key"`
-	Label string     `json:"label"`
-	Count int        `json:"count"`
-	Top   []MiniStat `json:"top"`
+	Key    string     `json:"key"`
+	Label  string     `json:"label"`
+	Count  int        `json:"count"`
+	Top    []MiniStat `json:"top"`
+	Shares []MiniStat `json:"shares,omitempty"`
 }
 
 // ChainRow shows what decision driver tends to follow a given driver in the same session.
@@ -72,6 +73,7 @@ type ChainRow struct {
 	FromLabel string     `json:"from_label"`
 	Count     int        `json:"count"`
 	Next      []MiniStat `json:"next"`
+	Shares    []MiniStat `json:"shares,omitempty"`
 }
 
 var whyDisplay = map[string]struct {

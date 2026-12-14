@@ -63,6 +63,7 @@ type SpokenRow struct {
 	Kind      string
 	Text      string
 	Seq       int
+	CreatedAt string
 
 	ToolName   string
 	ToolCallID string

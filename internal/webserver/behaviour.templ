@@ -18,7 +18,7 @@ templ behaviourPageView(page behaviourPage) {
 							<p class="page-lead">How and why you steer your coding agents across sessions.</p>
 						</div>
 						<div class="beh-header-actions">
-							if page.View != "verify" && page.HasData {
+							if page.View == "overview" && page.HasData {
 								<a href="/behaviour/verify" class="settings-btn settings-btn--secondary">Verify behaviour</a>
 							}
 							<form method="post" action="/behaviour/analyse" class="beh-header-action">
@@ -48,6 +48,10 @@ templ behaviourPageView(page behaviourPage) {
 					if page.View == "verify" {
 						<div id="behaviour-content">
 							@behaviourVerifySection(page)
+						</div>
+					} else if page.View == "autoalign" {
+						<div id="behaviour-content">
+							@behaviourAutoAlignSection(page)
 						</div>
 					} else {
 						<div id="behaviour-content">
@@ -124,40 +128,22 @@ templ behaviourPageView(page behaviourPage) {
 					}
 					@behaviourDistribution("beh-whys", "Why you make decisions", "why", page.Summary.Whys)
 					@behaviourDistribution("beh-steering", "How you steer", "steer", page.Summary.DecisionTypes)
-					<section class="settings-section" id="beh-details">
+					<section class="settings-section beh-details-section" id="beh-details">
 						<h2 class="settings-section-title">Triggers &amp; loops</h2>
-						if len(page.Summary.TriggersByFailure) > 0 {
-							@behaviourTriggerCard("Tool failures vs. clean steps", "How your decision drivers shift right after an agent tool call fails.", page.Summary.TriggersByFailure)
-						}
-						if len(page.Summary.TriggersByIntent) > 0 {
-							@behaviourTriggerCard("By work type", "Top decision drivers following each kind of task.", page.Summary.TriggersByIntent)
-						}
-						if len(page.Summary.TriggersByTool) > 1 {
-							@behaviourTriggerCard("By coding agent", "How decision drivers compare across your agents.", page.Summary.TriggersByTool)
-						}
-						if len(page.Summary.Chains) > 0 {
-							<div class="settings-card">
-								<div class="settings-card-intro">
-									<h3 class="settings-card-title">Decision chains</h3>
-									<p class="settings-card-desc">What tends to drive your next decision in the same session.</p>
-								</div>
-								<div class="beh-trigger-table">
-									for _, ch := range page.Summary.Chains {
-										<div class="beh-trigger-row">
-											<div class="beh-trigger-key">
-												<span class="beh-trigger-label">{ ch.FromLabel }</span>
-												<span class="beh-trigger-n">n={ fmt.Sprint(ch.Count) }</span>
-											</div>
-											<div class="beh-chips">
-												for _, nxt := range ch.Next {
-													<span class="beh-chip">{ nxt.Label } <strong>{ behPct(nxt.Pct) }</strong></span>
-												}
-											</div>
-										</div>
-									}
-								</div>
-							</div>
-						}
+						<div class="beh-details-stack">
+							if len(page.Summary.TriggersByFailure) > 0 {
+								@behaviourTriggerCard("Tool failures vs. clean steps", "How your decision drivers shift right after an agent tool call fails.", "failure", page.Summary.TriggersByFailure)
+							}
+							if len(page.Summary.TriggersByIntent) > 0 {
+								@behaviourTriggerCard("By work type", "Top decision drivers following each kind of task.", "intent", page.Summary.TriggersByIntent)
+							}
+							if len(page.Summary.TriggersByTool) > 1 {
+								@behaviourTriggerCard("By coding agent", "How decision drivers compare across your agents.", "tool", page.Summary.TriggersByTool)
+							}
+							if len(page.Summary.Chains) > 0 {
+								@behaviourChainsCard(page.Summary.Chains)
+							}
+						</div>
 					</section>
 				}
 						</div>
@@ -172,12 +158,20 @@ templ behaviourPageView(page behaviourPage) {
 templ behaviourSectionNav(active string) {
 	<nav class="settings-nav" aria-label="Behaviour sections">
 		<p class="settings-nav-heading">Behaviour</p>
-		if active == "verify" {
+		if active == "overview" || active == "" {
+			<a class="settings-nav-link is-active" href="/behaviour" aria-current="page">Overview</a>
+		} else {
 			<a class="settings-nav-link" href="/behaviour">Overview</a>
+		}
+		if active == "verify" {
 			<a class="settings-nav-link is-active" href="/behaviour/verify" aria-current="page">Verify</a>
 		} else {
-			<a class="settings-nav-link is-active" href="/behaviour" aria-current="page">Overview</a>
 			<a class="settings-nav-link" href="/behaviour/verify">Verify</a>
+		}
+		if active == "autoalign" {
+			<a class="settings-nav-link is-active" href="/behaviour/autoalign" aria-current="page">AutoAlign</a>
+		} else {
+			<a class="settings-nav-link" href="/behaviour/autoalign">AutoAlign</a>
 		}
 	</nav>
 }
@@ -294,27 +288,93 @@ templ behaviourWorkflowRow(wf behaviour.Workflow, maxSess int) {
 	</div>
 }
 
-templ behaviourTriggerCard(title, desc string, rows []behaviour.TriggerRow) {
-	<div class="settings-card">
+templ behaviourTriggerCard(title, desc, kind string, rows []behaviour.TriggerRow) {
+	{{ card := behTriggerCardData(kind, rows) }}
+	<div class="settings-card beh-trigger-card">
 		<div class="settings-card-intro">
 			<h3 class="settings-card-title">{ title }</h3>
 			<p class="settings-card-desc">{ desc }</p>
 		</div>
-		<div class="beh-trigger-table">
-			for _, r := range rows {
-				<div class="beh-trigger-row">
-					<div class="beh-trigger-key">
-						<span class="beh-trigger-label">{ r.Label }</span>
-						<span class="beh-trigger-n">n={ fmt.Sprint(r.Count) }</span>
-					</div>
-					<div class="beh-chips">
-						for _, st := range r.Top {
-							<span class="beh-chip">{ st.Label } <strong>{ behPct(st.Pct) }</strong></span>
-						}
-					</div>
-				</div>
+		<div class="beh-trigger-card-body">
+			if card.Takeaway != "" {
+				<p class="beh-trigger-takeaway">{ card.Takeaway }</p>
 			}
+			if len(card.Legend) > 0 {
+				@behaviourDriverLegend(card.Legend)
+			}
+			<div class="beh-stack-list">
+				for _, block := range card.Blocks {
+					@behaviourStackRow(block)
+				}
+			</div>
 		</div>
+	</div>
+}
+
+templ behaviourChainsCard(chains []behaviour.ChainRow) {
+	{{ card := behChainCardData(chains) }}
+	<div class="settings-card beh-trigger-card">
+		<div class="settings-card-intro">
+			<h3 class="settings-card-title">Decision chains</h3>
+			<p class="settings-card-desc">What tends to drive your next decision in the same session.</p>
+		</div>
+		<div class="beh-trigger-card-body">
+			if card.Takeaway != "" {
+				<p class="beh-trigger-takeaway">{ card.Takeaway }</p>
+			}
+			if len(card.Legend) > 0 {
+				@behaviourDriverLegend(card.Legend)
+			}
+			<div class="beh-stack-list">
+				for _, block := range card.Blocks {
+					@behaviourStackRow(block)
+				}
+			</div>
+		</div>
+	</div>
+}
+
+templ behaviourDriverLegend(items []legendItem) {
+	<ul class="beh-driver-legend" aria-label="Driver colours">
+		for _, it := range items {
+			<li>
+				<span class={ "beh-driver-swatch", "beh-driver-fill--" + it.Key }></span>
+				<span>{ it.Label }</span>
+			</li>
+		}
+	</ul>
+}
+
+templ behaviourStackRow(block triggerBlockData) {
+	if block.SmallSample {
+		<div class="beh-stack-row beh-stack-row--low">
+			<div class="beh-stack-row-head">
+				<span class="beh-stack-row-title">{ block.RowLabel }</span>
+				<span class="beh-sample-badge">n={ fmt.Sprint(block.Count) }</span>
+				<span class="beh-sample-flag">small sample</span>
+			</div>
+			@behaviourStackBar(block)
+		</div>
+	} else {
+		<div class="beh-stack-row">
+			<div class="beh-stack-row-head">
+				<span class="beh-stack-row-title">{ block.RowLabel }</span>
+				<span class="beh-sample-badge">n={ fmt.Sprint(block.Count) }</span>
+			</div>
+			@behaviourStackBar(block)
+		</div>
+	}
+}
+
+templ behaviourStackBar(block triggerBlockData) {
+	<div class="beh-stack-bar" role="img" aria-label={ block.AriaLabel }>
+		for _, seg := range block.Segments {
+			<div class={ behDriverSegClass(seg.Key) } style={ behStackSegWidth(seg.WidthPct) } title={ seg.Title }>
+				if seg.ShowLabel {
+					<span class="beh-stack-seg-lbl">{ behPct(seg.Pct) }</span>
+				}
+			</div>
+		}
 	</div>
 }
 

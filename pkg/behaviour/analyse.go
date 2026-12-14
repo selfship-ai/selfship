@@ -532,10 +532,11 @@ func buildTriggers(m map[string]map[string]int, order []string, labels map[strin
 			label = g
 		}
 		out = append(out, TriggerRow{
-			Key:   g,
-			Label: label,
-			Count: tot,
-			Top:   topMiniStats(counts, tot, 4),
+			Key:    g,
+			Label:  label,
+			Count:  tot,
+			Top:    topMiniStats(counts, tot, 4),
+			Shares: allMiniStats(counts, tot),
 		})
 	}
 	return out
@@ -568,6 +569,7 @@ func buildChains(turns []storage.BehaviourTurn) []ChainRow {
 			FromLabel: WhyLabel(from),
 			Count:     tot,
 			Next:      topMiniStats(counts, tot, 3),
+			Shares:    allMiniStats(counts, tot),
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Count > out[j].Count })
@@ -952,10 +954,14 @@ func topMiniStats(m map[string]int, tot, limit int) []MiniStat {
 		}
 		return xs[i].Key < xs[j].Key
 	})
-	if len(xs) > limit {
+	if limit > 0 && len(xs) > limit {
 		xs = xs[:limit]
 	}
 	return xs
+}
+
+func allMiniStats(m map[string]int, tot int) []MiniStat {
+	return topMiniStats(m, tot, 0)
 }
 
 func sumMap(m map[string]int) int {

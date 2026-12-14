@@ -108,6 +108,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /{$}", s.loopbackOnly(s.handleSessions))
 	mux.HandleFunc("GET /skills", s.loopbackOnly(s.handleSkills))
 	mux.HandleFunc("POST /skills/analyse", s.loopbackOnly(s.handleSkillsAnalyse))
+	mux.HandleFunc("GET /behaviour/autoalign", s.loopbackOnly(s.handleBehaviourAutoAlign))
+	mux.HandleFunc("GET /behaviour/autoalign/session", s.loopbackOnly(s.handleBehaviourAutoAlignSession))
+	mux.HandleFunc("POST /behaviour/autoalign/evaluate", s.loopbackOnly(s.handleBehaviourAutoAlignEvaluate))
 	mux.HandleFunc("GET /behaviour/verify", s.loopbackOnly(s.handleBehaviourVerify))
 	mux.HandleFunc("GET /behaviour", s.loopbackOnly(s.handleBehaviour))
 	mux.HandleFunc("POST /behaviour/analyse", s.loopbackOnly(s.handleBehaviourAnalyse))
@@ -576,7 +579,14 @@ func (s *Server) watchHermes(ctx context.Context) {
 			mu := s.sessionLock("hermes", src.ID)
 			mu.Lock()
 			defer mu.Unlock()
-			_, err := extract.Commit(s.store, src.ToStorage(h))
+			n, err := extract.Commit(s.store, src.ToStorage(h))
+			if err == nil && n > 0 && s.eventBus != nil {
+				s.eventBus.Publish(context.Background(), Event{
+					Name:    "session.ingested",
+					Payload: storage.Session{Tool: "hermes", SessionID: src.ID},
+					At:      time.Now(),
+				})
+			}
 			return err
 		},
 	})

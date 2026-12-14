@@ -14,6 +14,11 @@ import (
 
 const runInterval = 6 * time.Hour
 
+// RunInterval returns the scheduled interval between automatic behaviour analysis passes.
+func RunInterval() time.Duration {
+	return runInterval
+}
+
 // ErrUnconfigured is returned when no decision provider API key is configured.
 var ErrUnconfigured = errors.New("behaviour: no decision provider configured")
 
@@ -121,6 +126,11 @@ func runOnce(ctx context.Context, store *storage.Store, logger *slog.Logger) {
 		_ = store.FinishBehaviourRun(doneAt, state.RequestSeq, "error", err.Error(), 0, 0, "")
 		return
 	}
+
+	// Capture the closing AutoAlign cycle before FinishBehaviourRun closes it
+	// and opens the fresh active cycle anchored at doneAt.
+	closingCycle, _ := store.ActiveAutoAlignCycle()
+
 	if err := store.FinishBehaviourRun(doneAt, state.RequestSeq, "ok", "", summary.Sessions, summary.DecisionTurns, string(raw)); err != nil {
 		logger.Warn("behaviour: finish run", "error", err)
 		return
@@ -134,4 +144,11 @@ func runOnce(ctx context.Context, store *storage.Store, logger *slog.Logger) {
 		"new_calls", newCalls,
 		"duration", doneAt.Sub(now).Round(time.Millisecond).String(),
 	)
+
+	// Finalize any pending/heuristic AutoAlign turns from the closing cycle
+	// asynchronously so AutoAlign never blocks or slows behaviour DB rebuilds.
+	// The newly opened active cycle starts clean at 0 for sessions arriving after doneAt.
+	if closingCycle != nil && closingCycle.ID > 0 {
+		go FinalizeAutoAlignCycle(ctx, store, closingCycle.ID, logger)
+	}
 }

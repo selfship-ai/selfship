@@ -383,6 +383,24 @@ func predictWithModel(
 	req ScenarioRequest,
 	excludeSess string,
 ) (Prediction, error) {
+	return predictWithModelCached(ctx, store, client, model, allTurns, req, excludeSess, nil)
+}
+
+type cachedSessionSteps struct {
+	rowID int64
+	steps []skills.Step
+}
+
+func predictWithModelCached(
+	ctx context.Context,
+	store *storage.Store,
+	client inference.ChoiceClient,
+	model *AssociationModel,
+	allTurns []storage.BehaviourTurn,
+	req ScenarioRequest,
+	excludeSess string,
+	stepCache map[string]cachedSessionSteps,
+) (Prediction, error) {
 	mode := strings.ToLower(strings.TrimSpace(req.Mode))
 	if mode != ModeBlended {
 		mode = ModeEmpirical
@@ -454,7 +472,7 @@ func predictWithModel(
 
 	// Evidence retrieval from real stored sessions.
 	if store != nil && len(allTurns) > 0 {
-		pred.Evidence = retrieveEvidence(store, allTurns, workType, failed, tool, phase, scenario, excludeSess, 3)
+		pred.Evidence = retrieveEvidenceCached(store, allTurns, workType, failed, tool, phase, scenario, excludeSess, 3, stepCache)
 	}
 
 	// Optional Jev blend when requested and configured.
@@ -849,6 +867,16 @@ func retrieveEvidence(
 	workType, failed, tool, phase, scenario, excludeSess string,
 	limit int,
 ) []EvidenceTurn {
+	return retrieveEvidenceCached(store, turns, workType, failed, tool, phase, scenario, excludeSess, limit, nil)
+}
+
+func retrieveEvidenceCached(
+	store *storage.Store,
+	turns []storage.BehaviourTurn,
+	workType, failed, tool, phase, scenario, excludeSess string,
+	limit int,
+	stepCache map[string]cachedSessionSteps,
+) []EvidenceTurn {
 	type scored struct {
 		turn  storage.BehaviourTurn
 		score int
@@ -909,7 +937,7 @@ func retrieveEvidence(
 	}
 	var loaded []evScored
 	for _, c := range pool {
-		ev, ok := loadEvidenceTurn(store, c.turn)
+		ev, ok := loadEvidenceTurnCached(store, c.turn, stepCache)
 		if !ok {
 			continue
 		}
@@ -935,31 +963,56 @@ func retrieveEvidence(
 }
 
 func loadEvidenceTurn(store *storage.Store, t storage.BehaviourTurn) (EvidenceTurn, bool) {
-	rowID, rows, err := store.SessionActivityForBehaviour(t.Tool, t.SessionID)
-	if err != nil || len(rows) == 0 {
-		return EvidenceTurn{}, false
-	}
-	turnRows := make([]skills.TurnRow, len(rows))
-	for i, r := range rows {
-		turnRows[i] = skills.TurnRow{
-			ID:         r.ID,
-			Tool:       r.Tool,
-			SessionID:  r.SessionID,
-			Kind:       r.Kind,
-			Text:       r.Text,
-			Seq:        r.Seq,
-			ToolName:   r.ToolName,
-			ToolCallID: r.ToolCallID,
-			IsError:    r.IsError,
-			Input:      r.Input,
-			ExitCode:   r.ExitCode,
+	return loadEvidenceTurnCached(store, t, nil)
+}
+
+func loadEvidenceTurnCached(store *storage.Store, t storage.BehaviourTurn, stepCache map[string]cachedSessionSteps) (EvidenceTurn, bool) {
+	var rowID int64
+	var steps []skills.Step
+	sk := t.Tool + "\x00" + t.SessionID
+	if stepCache != nil {
+		if cached, ok := stepCache[sk]; ok {
+			rowID = cached.rowID
+			steps = cached.steps
 		}
 	}
-	dialogues := skills.Group(turnRows)
-	if len(dialogues) == 0 {
-		return EvidenceTurn{}, false
+	if steps == nil {
+		rID, rows, err := store.SessionActivityForBehaviour(t.Tool, t.SessionID)
+		if err != nil || len(rows) == 0 {
+			if stepCache != nil {
+				stepCache[sk] = cachedSessionSteps{rowID: rID, steps: []skills.Step{}}
+			}
+			return EvidenceTurn{}, false
+		}
+		rowID = rID
+		turnRows := make([]skills.TurnRow, len(rows))
+		for i, r := range rows {
+			turnRows[i] = skills.TurnRow{
+				ID:         r.ID,
+				Tool:       r.Tool,
+				SessionID:  r.SessionID,
+				Kind:       r.Kind,
+				Text:       r.Text,
+				Seq:        r.Seq,
+				ToolName:   r.ToolName,
+				ToolCallID: r.ToolCallID,
+				IsError:    r.IsError,
+				Input:      r.Input,
+				ExitCode:   r.ExitCode,
+			}
+		}
+		dialogues := skills.Group(turnRows)
+		if len(dialogues) == 0 {
+			if stepCache != nil {
+				stepCache[sk] = cachedSessionSteps{rowID: rowID, steps: []skills.Step{}}
+			}
+			return EvidenceTurn{}, false
+		}
+		steps = skills.Steps(dialogues[0])
+		if stepCache != nil {
+			stepCache[sk] = cachedSessionSteps{rowID: rowID, steps: steps}
+		}
 	}
-	steps := skills.Steps(dialogues[0])
 	if t.Idx <= 0 || t.Idx >= len(steps) {
 		return EvidenceTurn{}, false
 	}

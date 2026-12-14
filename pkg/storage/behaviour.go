@@ -74,19 +74,38 @@ func (s *Store) StartBehaviourRun(now time.Time) error {
 }
 
 // FinishBehaviourRun writes the pass outcome and optional precomputed summary JSON.
+// When status == "ok", it also closes any previous AutoAlign cycle and starts a
+// fresh active cycle anchored at now so AutoAlign tracks only post-rebuild chats.
 func (s *Store) FinishBehaviourRun(now time.Time, reqSeq int64, status, errMsg string, sessions, turns int, summaryJSON string) error {
 	ts := now.UTC().Format(time.RFC3339)
 	if status == "ok" {
-		_, err := s.db.Exec(`
+		tx, err := s.db.Begin()
+		if err != nil {
+			return fmt.Errorf("storage: begin finish behaviour run: %w", err)
+		}
+		defer tx.Rollback()
+
+		if _, err := tx.Exec(`
 			UPDATE behaviour_runs
 			SET requested = CASE WHEN request_seq > ? THEN requested ELSE 0 END,
 			    status = ?, error = '', finished_at = ?, last_success_at = ?,
 			    sessions_analysed = ?, turns_analysed = ?, summary_json = ?
 			WHERE id = 1`,
 			reqSeq, status, ts, ts, sessions, turns, summaryJSON,
-		)
-		if err != nil {
+		); err != nil {
 			return fmt.Errorf("storage: finish behaviour run: %w", err)
+		}
+		if _, err := tx.Exec(`UPDATE autoalign_cycles SET ended_at = ? WHERE ended_at = ''`, ts); err != nil {
+			return fmt.Errorf("storage: close autoalign cycle: %w", err)
+		}
+		if _, err := tx.Exec(
+			`INSERT INTO autoalign_cycles (started_at, ended_at, sessions_analysed, turns_analysed) VALUES (?, '', ?, ?)`,
+			ts, sessions, turns,
+		); err != nil {
+			return fmt.Errorf("storage: open autoalign cycle: %w", err)
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("storage: commit finish behaviour run: %w", err)
 		}
 		return nil
 	}
@@ -240,7 +259,7 @@ func (s *Store) SessionActivityForBehaviour(tool, sessionID string) (int64, []Sp
 	rows, err := s.db.Query(`
 		SELECT id, tool, session_id, kind,
 		       CASE WHEN kind = 'tool_result' THEN substr(COALESCE(text, ''), 1, ?) ELSE COALESCE(text, '') END,
-		       seq, COALESCE(tool_name, ''), COALESCE(tool_call_id, ''), COALESCE(is_error, 0),
+		       seq, COALESCE(created_at, ''), COALESCE(tool_name, ''), COALESCE(tool_call_id, ''), COALESCE(is_error, 0),
 		       CASE WHEN kind = 'tool_call' THEN COALESCE(substr(payload -> '$.input', 1, ?), '') ELSE '' END,
 		       CASE WHEN kind = 'tool_result' THEN COALESCE(
 		           payload ->> '$.output.exitCode', payload ->> '$.output.exit_code',
@@ -260,7 +279,7 @@ func (s *Store) SessionActivityForBehaviour(tool, sessionID string) (int64, []Sp
 	for rows.Next() {
 		var r SpokenRow
 		var isErr int
-		if err := rows.Scan(&r.ID, &r.Tool, &r.SessionID, &r.Kind, &r.Text, &r.Seq,
+		if err := rows.Scan(&r.ID, &r.Tool, &r.SessionID, &r.Kind, &r.Text, &r.Seq, &r.CreatedAt,
 			&r.ToolName, &r.ToolCallID, &isErr, &r.Input, &r.ExitCode); err != nil {
 			return rowID, nil, err
 		}

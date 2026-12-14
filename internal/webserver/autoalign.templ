@@ -1,0 +1,453 @@
+package webserver
+
+import (
+	"fmt"
+
+	"github.com/selfship-ai/selfship/pkg/behaviour"
+)
+
+templ behaviourAutoAlignSection(page behaviourPage) {
+	<section class="settings-section aa-section" id="beh-autoalign">
+		<div class="beh-section-head">
+			<div class="aa-title-group">
+				<h2 class="settings-section-title">AutoAlign</h2>
+				<span class="aa-mode-pill">Shadow mode</span>
+			</div>
+			if page.AutoAlign.IsViewingActive && page.AutoAlign.ViewingCycle != nil && page.AutoAlign.HasBehaviourData {
+				<form method="post" action="/behaviour/autoalign/evaluate" class="beh-header-action">
+					<button
+						type="submit"
+						class="settings-btn settings-btn--secondary"
+						title="Check only sessions active in the current cycle since the latest behaviour rebuild"
+					>Check new sessions</button>
+				</form>
+			} else if page.AutoAlign.ViewingCycle != nil && !page.AutoAlign.IsViewingActive {
+				<a class="settings-btn settings-btn--secondary" href="/behaviour/autoalign">Back to active cycle →</a>
+			}
+		</div>
+		<p class="aa-lead">AutoAlign shadows live coding sessions arriving after your latest behaviour model rebuild, logs its top-3 predicted steering moves and drivers before you reply, and resets cleanly when the next rebuild finishes.</p>
+		if page.AutoAlign.ViewingCycle != nil {
+			<div class={ "aa-cycle-bar", templ.KV("aa-cycle-bar--archived", !page.AutoAlign.IsViewingActive) }>
+				<div class="aa-cycle-info">
+					if page.AutoAlign.IsViewingActive {
+						<span class="aa-cycle-badge aa-cycle-badge--active">
+							<span class="aa-cycle-dot" aria-hidden="true"></span>
+							Active cycle · since { page.AutoAlign.ViewingCycle.StartedLabel }
+						</span>
+						<span class="aa-cycle-meta">
+							if page.AutoAlign.ViewingCycle.NextRunLabel != "" {
+								Next scheduled rebuild ~{ page.AutoAlign.ViewingCycle.NextRunLabel }
+							}
+							if page.AutoAlign.ViewingCycle.TurnsAnalysed > 0 {
+								if page.AutoAlign.ViewingCycle.NextRunLabel != "" {
+									<span class="aa-cycle-sep">·</span>
+								}
+								Model snapshot: { fmt.Sprint(page.AutoAlign.ViewingCycle.SessionsAnalysed) } sessions, { fmt.Sprint(page.AutoAlign.ViewingCycle.TurnsAnalysed) } decisions
+							}
+						</span>
+					} else {
+						<span class="aa-cycle-badge aa-cycle-badge--archived">
+							Archived cycle #{ fmt.Sprint(page.AutoAlign.ViewingCycle.ID) } · { page.AutoAlign.ViewingCycle.StartedLabel } – { page.AutoAlign.ViewingCycle.EndedLabel }
+						</span>
+						if page.AutoAlign.ViewingCycle.TurnsAnalysed > 0 {
+							<span class="aa-cycle-meta">Model snapshot: { fmt.Sprint(page.AutoAlign.ViewingCycle.SessionsAnalysed) } sessions, { fmt.Sprint(page.AutoAlign.ViewingCycle.TurnsAnalysed) } decisions</span>
+						}
+					}
+				</div>
+				if page.AutoAlign.HasPastCycles {
+					<form method="get" action="/behaviour/autoalign" class="aa-cycle-picker">
+						<label class="aa-cycle-picker-label" for="aa-cycle-select">Cycle</label>
+						<select
+							id="aa-cycle-select"
+							name="cycle"
+							class="select select-bordered select-sm aa-cycle-select"
+							onchange="if(this.value==='active'){window.location='/behaviour/autoalign';}else{this.form.submit();}"
+						>
+							for _, c := range page.AutoAlign.Cycles {
+								if c.IsActive {
+									<option value="active" selected?={ c.Selected }>{ c.OptionLabel }</option>
+								} else {
+									<option value={ fmt.Sprint(c.ID) } selected?={ c.Selected }>{ c.OptionLabel }</option>
+								}
+							}
+						</select>
+					</form>
+				}
+			</div>
+		}
+		if page.AutoAlign.EvaluatedBanner != "" {
+			<div class="settings-banner settings-banner--success aa-banner">
+				<span>{ page.AutoAlign.EvaluatedBanner }</span>
+			</div>
+		}
+		<div class="beh-stats-strip aa-stats-strip">
+			<div class="beh-stat">
+				<span class="beh-stat-val">{ fmt.Sprint(page.AutoAlign.Stats.EvaluatedTurns) }</span>
+				<span class="beh-stat-lbl">Evaluated turns</span>
+				<span class="aa-stat-sub">across { fmt.Sprint(page.AutoAlign.Stats.TotalSessions) } sessions in this cycle</span>
+			</div>
+			<div class="beh-stat">
+				if page.AutoAlign.Stats.DTypeEvaluated > 0 {
+					<span class="beh-stat-val">{ behPct(page.AutoAlign.Stats.DTypeTop3Pct) }</span>
+					<span class="beh-stat-lbl">Steering Top-3 accuracy</span>
+					<span class="aa-stat-sub">Top-1 { behPct(page.AutoAlign.Stats.DTypeTop1Pct) } · { fmt.Sprint(page.AutoAlign.Stats.DTypeEvaluated) } turns</span>
+				} else {
+					<span class="beh-stat-val">—</span>
+					<span class="beh-stat-lbl">Steering Top-3 accuracy</span>
+					<span class="aa-stat-sub">No evaluated turns in cycle</span>
+				}
+			</div>
+			<div class="beh-stat">
+				if page.AutoAlign.Stats.WhyEvaluated > 0 {
+					<span class="beh-stat-val">{ behPct(page.AutoAlign.Stats.WhyTop3Pct) }</span>
+					<span class="beh-stat-lbl">Driver Top-3 accuracy</span>
+					<span class="aa-stat-sub">Top-1 { behPct(page.AutoAlign.Stats.WhyTop1Pct) } · { fmt.Sprint(page.AutoAlign.Stats.WhyEvaluated) } substantive</span>
+				} else {
+					<span class="beh-stat-val">—</span>
+					<span class="beh-stat-lbl">Driver Top-3 accuracy</span>
+					<span class="aa-stat-sub">No substantive turns in cycle</span>
+				}
+			</div>
+			<div class="beh-stat">
+				<span class="beh-stat-val">{ fmt.Sprint(page.AutoAlign.Stats.PendingTurns) }</span>
+				<span class="beh-stat-lbl">Pending live turns</span>
+				<span class="aa-stat-sub">Awaiting human reply</span>
+			</div>
+		</div>
+		if len(page.AutoAlign.Sessions) == 0 {
+			<div class="settings-card aa-empty-card">
+				<div class="settings-card-intro">
+					if page.AutoAlign.ViewingCycle == nil {
+						<h3 class="settings-card-title">Waiting for your first behaviour rebuild</h3>
+						<p class="settings-card-desc">Run <strong>Analyse Now</strong> first so Selfship can build your behavioural model. Once a pass completes, AutoAlign will open its first active cycle and shadow new live sessions arriving after that rebuild.</p>
+					} else if page.AutoAlign.IsViewingActive {
+						<h3 class="settings-card-title">No new sessions yet in this cycle</h3>
+						<p class="settings-card-desc">
+							This active cycle started at <strong>{ page.AutoAlign.ViewingCycle.StartedLabel }</strong>. AutoAlign tracks only new agent turns arriving after that rebuild (historical pre-rebuild chats are not backfilled). As soon as you chat with a coding agent, predictions and side-by-side comparisons will appear here automatically.
+						</p>
+					} else {
+						<h3 class="settings-card-title">No sessions recorded in Cycle #{ fmt.Sprint(page.AutoAlign.ViewingCycle.ID) }</h3>
+						<p class="settings-card-desc">No new agent turns arrived between { page.AutoAlign.ViewingCycle.StartedLabel } and { page.AutoAlign.ViewingCycle.EndedLabel }.</p>
+					}
+				</div>
+				if page.AutoAlign.IsViewingActive && page.AutoAlign.HasPastCycles && len(page.AutoAlign.Cycles) > 1 {
+					<div class="aa-empty-actions">
+						<a class="settings-btn settings-btn--secondary" href={ templ.URL(page.AutoAlign.Cycles[1].Href) }>Inspect previous cycle →</a>
+					</div>
+				}
+			</div>
+		} else {
+			<section class="settings-section aa-sub-section" id="autoalign-sessions">
+				<h3 class="aa-sub-title">
+					if page.AutoAlign.IsViewingActive {
+						Sessions in active cycle
+					} else {
+						Sessions in Cycle #{ fmt.Sprint(page.AutoAlign.ViewingCycle.ID) }
+					}
+				</h3>
+				<div class="settings-card">
+					<div class="aa-table-wrap">
+						<table class="table aa-table">
+							<thead>
+								<tr>
+									<th>Session</th>
+									<th>Agent</th>
+									<th>Turns</th>
+									<th>Steering match</th>
+									<th>Driver match</th>
+									<th>Updated</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, row := range page.AutoAlign.Sessions {
+									<tr class={ "aa-session-row", templ.KV("is-selected", row.Selected) }>
+										<td class="aa-cell-session">
+											<a
+												class="aa-session-link"
+												href={ templ.URL(row.Href) }
+												hx-get={ row.PartialHref }
+												hx-target="#autoalign-detail"
+												hx-swap="innerHTML"
+												hx-push-url={ row.Href }
+											>{ row.Title }</a>
+											<div class="aa-session-meta">
+												if row.WorkspaceBase != "" {
+													<span>{ row.WorkspaceBase }</span>
+													<span>·</span>
+												}
+												<span class="aa-mono">{ row.ShortID }</span>
+											</div>
+										</td>
+										<td><span class="beh-chip">{ row.ToolLabel }</span></td>
+										<td class="aa-cell-turns">
+											<span>{ fmt.Sprint(row.EvaluatedTurns) } eval</span>
+											if row.PendingTurns > 0 {
+												<span class="beh-badge beh-badge--pending">{ fmt.Sprint(row.PendingTurns) } live</span>
+											}
+										</td>
+										<td>
+											if row.HasSteeringEval {
+												<div class="aa-match-cell">
+													<strong>{ behPct(row.SteeringTop3Pct) }</strong>
+													<span class="aa-match-sub">Top-1 { behPct(row.SteeringTop1Pct) }</span>
+												</div>
+											} else {
+												<span class="aa-match-sub">Pending</span>
+											}
+										</td>
+										<td>
+											if row.HasDriverEval {
+												<div class="aa-match-cell">
+													<strong>{ behPct(row.DriverTop3Pct) }</strong>
+													<span class="aa-match-sub">Top-1 { behPct(row.DriverTop1Pct) }</span>
+												</div>
+											} else {
+												<span class="aa-match-sub">—</span>
+											}
+										</td>
+										<td class="aa-cell-time">{ row.LastUpdated }</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</section>
+			<section class="settings-section aa-sub-section" id="autoalign-detail">
+				if page.AutoAlign.Selected != nil {
+					@autoAlignDetailPanel(page.AutoAlign.Selected)
+				}
+			</section>
+		}
+	</section>
+}
+
+templ autoAlignDetailPanel(detail *autoAlignSessionDetail) {
+	if detail != nil {
+		<div class="aa-detail-head">
+			<div class="aa-detail-title-wrap">
+				<h3 class="aa-sub-title">Turn-by-turn audit</h3>
+				<p class="aa-detail-session-title">{ detail.Summary.Title }</p>
+				<div class="beh-pred-meta">
+					<span class="beh-chip">{ detail.Summary.ToolLabel }</span>
+					if detail.Summary.WorkspaceBase != "" {
+						<span class="beh-chip">{ detail.Summary.WorkspaceBase }</span>
+					}
+					if detail.Summary.HasSteeringEval {
+						<span class="beh-chip">Steering Top-3: <strong>{ behPct(detail.Summary.SteeringTop3Pct) }</strong> ({ fmt.Sprint(detail.Summary.DTypeTop3Hits) }/{ fmt.Sprint(detail.Summary.DTypeEvaluated) })</span>
+					}
+					if detail.Summary.HasDriverEval {
+						<span class="beh-chip">Driver Top-3: <strong>{ behPct(detail.Summary.DriverTop3Pct) }</strong> ({ fmt.Sprint(detail.Summary.WhyTop3Hits) }/{ fmt.Sprint(detail.Summary.WhyEvaluated) })</span>
+					}
+					if detail.Summary.PendingTurns > 0 {
+						<span class="beh-badge beh-badge--pending">{ fmt.Sprint(detail.Summary.PendingTurns) } pending human reply</span>
+					}
+				</div>
+			</div>
+			if detail.Summary.SessionRowID > 0 {
+				<a class="settings-btn settings-btn--secondary" href={ sessionHref(detail.Summary.SessionRowID) }>Open session →</a>
+			}
+		</div>
+		<div class="aa-turns-stack">
+			for _, turn := range detail.Turns {
+				@autoAlignTurnCard(turn)
+			}
+		</div>
+	}
+}
+
+templ autoAlignTurnCard(turn autoAlignTurnView) {
+	<article class="settings-card aa-turn-card">
+		<div class="aa-turn-head">
+			<div class="aa-turn-head-left">
+				<span class="aa-turn-num">Turn { fmt.Sprint(turn.TurnIdx) }</span>
+				if turn.WorkTypeLabel != "" {
+					<span class="beh-chip">{ turn.WorkTypeLabel }</span>
+				}
+				if turn.Failed {
+					<span class="beh-chip aa-chip--warn">Tool failed</span>
+				} else {
+					<span class="beh-chip">Clean step</span>
+				}
+				if turn.Phase != "" {
+					<span class="beh-chip">Phase: { turn.Phase }</span>
+				}
+				if turn.PredictedAt != "" {
+					<span class="aa-turn-time">Logged { turn.PredictedAt }</span>
+				}
+			</div>
+			<div class="aa-turn-head-right">
+				if turn.IsPending {
+					<span class="beh-badge beh-badge--pending">Pending human reply</span>
+				} else if turn.HitDTypeTop1 {
+					<span class="beh-badge beh-badge--hit">Steering Top-1 Hit</span>
+				} else if turn.HitDTypeTop3 {
+					<span class="beh-badge beh-badge--near">Steering Top-3 Hit</span>
+				} else {
+					<span class="beh-badge beh-badge--miss">Steering Miss</span>
+				}
+			</div>
+		</div>
+		if turn.PrevUserExcerpt != "" || turn.AgentExcerpt != "" {
+			<div class="aa-context-strip">
+				if turn.PrevUserExcerpt != "" {
+					<p class="aa-context-line"><strong>Earlier prompt:</strong> { turn.PrevUserExcerpt }</p>
+				}
+				if turn.AgentExcerpt != "" {
+					<p class="aa-context-line"><strong>Agent replied:</strong> { turn.AgentExcerpt }</p>
+				}
+			</div>
+		}
+		<div class="aa-compare-grid">
+			<div class="aa-pane aa-pane--system">
+				<div class="aa-pane-head">
+					<h4 class="aa-pane-title">System AutoAlign</h4>
+					<span class="aa-pane-meta">{ turn.ModeLabel } · { fmt.Sprint(turn.MatchedTurns) }/{ fmt.Sprint(turn.TotalTurns) } turns</span>
+				</div>
+				<div class="aa-pred-group">
+					<p class="aa-group-label">Top 3 predicted steering moves</p>
+					@autoAlignChoiceList(turn.SteeringChoices, turn.ActualDTypeKey, !turn.IsPending, false)
+				</div>
+				<div class="aa-pred-group">
+					<p class="aa-group-label">Top 3 predicted drivers</p>
+					@autoAlignChoiceList(turn.WhyChoices, turn.ActualWhyKey, !turn.IsPending && turn.HasActualWhy, true)
+				</div>
+				if len(turn.Attributions) > 0 {
+					<div class="aa-pred-group">
+						<p class="aa-group-label">Reasons</p>
+						<div class="beh-chips">
+							for _, a := range turn.Attributions {
+								<span class="beh-chip">{ a.Feature } (n={ fmt.Sprint(a.SampleN) }) → <strong>{ a.TopChoice } { behDelta(a.DeltaPct) }</strong></span>
+							}
+						</div>
+					</div>
+				}
+				if len(turn.Evidence) > 0 {
+					<details class="aa-evidence-details">
+						<summary>Evidence: { fmt.Sprint(len(turn.Evidence)) } similar past moments</summary>
+						<div class="beh-evidence-list aa-evidence-list">
+							for _, ev := range turn.Evidence {
+								<div class="beh-evidence-item">
+									<div class="beh-evidence-head">
+										<span class="beh-chip">{ ev.WorkType }</span>
+										if ev.Failed {
+											<span class="beh-chip">Tool failed</span>
+										}
+										<span class="beh-chip">{ ev.ToolLabel }</span>
+										<span class="beh-evidence-actual">Actual: <strong>{ ev.ActualDType }</strong> · { ev.ActualWhy }</span>
+										if ev.SessionRowID > 0 {
+											<a class="beh-evidence-link" href={ sessionHref(ev.SessionRowID) }>Open session →</a>
+										}
+									</div>
+									if ev.AgentReply != "" {
+										<p class="beh-evidence-line"><strong>Agent:</strong> { ev.AgentReply }</p>
+									}
+									<p class="beh-evidence-line"><strong>You:</strong> { ev.ActualReply }</p>
+								</div>
+							}
+						</div>
+					</details>
+				}
+			</div>
+			<div class="aa-pane aa-pane--human">
+				<div class="aa-pane-head">
+					<h4 class="aa-pane-title">Actual Human Action</h4>
+					<div class="aa-verdict-badges">
+						if turn.IsPending {
+							<span class="beh-badge beh-badge--pending">Pending human reply</span>
+						} else {
+							if turn.HitDTypeTop1 {
+								<span class="beh-badge beh-badge--hit">Move: Top-1</span>
+							} else if turn.HitDTypeTop3 {
+								<span class="beh-badge beh-badge--near">Move: Top-3</span>
+							} else {
+								<span class="beh-badge beh-badge--miss">Move: Miss</span>
+							}
+							if turn.HasActualWhy {
+								if turn.HitWhyTop1 {
+									<span class="beh-badge beh-badge--hit">Driver: Top-1</span>
+								} else if turn.HitWhyTop3 {
+									<span class="beh-badge beh-badge--near">Driver: Top-3</span>
+								} else {
+									<span class="beh-badge beh-badge--miss">Driver: Miss</span>
+								}
+							}
+						}
+					</div>
+				</div>
+				if turn.IsPending {
+					<div class="aa-pending-box">
+						<p class="aa-pending-title">Waiting for your reply in this live session</p>
+						<p class="aa-pending-desc">AutoAlign recorded its top-3 shadow prediction above right after the agent responded. Once your next message is ingested, Selfship will compare it here automatically.</p>
+					</div>
+				} else {
+					<div class="aa-pred-group">
+						<p class="aa-group-label">Your actual message</p>
+						<blockquote class="aa-human-quote">{ turn.ActualReplyExcerpt }</blockquote>
+					</div>
+					<div class="aa-actual-cards">
+						<div class="aa-actual-item">
+							<span class="aa-group-label">Actual steering move</span>
+							<strong class="aa-actual-val">{ turn.ActualDTypeLabel }</strong>
+							if turn.ActualDTypeDesc != "" {
+								<p class="aa-actual-desc">{ turn.ActualDTypeDesc }</p>
+							}
+						</div>
+						<div class="aa-actual-item">
+							<span class="aa-group-label">Actual driver</span>
+							if turn.HasActualWhy {
+								<strong class="aa-actual-val">{ turn.ActualWhyLabel }</strong>
+								if turn.ActualWhyDesc != "" {
+									<p class="aa-actual-desc">{ turn.ActualWhyDesc }</p>
+								}
+							} else {
+								<strong class="aa-actual-val">No friction / routine</strong>
+								<p class="aa-actual-desc">Routine go-ahead or unclear underlying driver.</p>
+							}
+						</div>
+					</div>
+					<div class="aa-actual-foot">
+						if turn.EvaluatedAt != "" {
+							<span>Evaluated { turn.EvaluatedAt }</span>
+						}
+						if turn.ActualSourceLabel != "" {
+							<span>·</span>
+							<span>Label source: { turn.ActualSourceLabel }</span>
+						}
+					</div>
+				}
+			</div>
+		</div>
+	</article>
+}
+
+templ autoAlignChoiceList(choices []behaviour.ChoiceProb, actualKey string, highlightActual bool, colorFriction bool) {
+	<div class="aa-choice-list">
+		for i, c := range choices {
+			<div class={ "beh-bar-row", "aa-choice-row", templ.KV("aa-choice-row--match", highlightActual && c.Key == actualKey) }>
+				<div class="beh-bar-head">
+					<span class="beh-bar-label">
+						<span class="aa-rank">#{ fmt.Sprint(i + 1) }</span>
+						{ c.Label }
+						if highlightActual && c.Key == actualKey {
+							<span class="aa-match-tag">Matched</span>
+						}
+					</span>
+					<span class="beh-bar-meta">
+						<strong>{ behPct(c.Prob) }</strong>
+						<span class={ behDeltaClass(c.DeltaPct) }>{ behDelta(c.DeltaPct) } vs base</span>
+					</span>
+				</div>
+				<div class="beh-bar-track">
+					if colorFriction && c.IsFriction {
+						<div class="beh-bar-fill beh-bar-fill--friction" style={ behBarWidth(c.Prob) }></div>
+					} else if colorFriction {
+						<div class="beh-bar-fill beh-bar-fill--progress" style={ behBarWidth(c.Prob) }></div>
+					} else {
+						<div class="beh-bar-fill" style={ behBarWidth(c.Prob) }></div>
+					}
+				</div>
+			</div>
+		}
+	</div>
+}
