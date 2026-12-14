@@ -1,0 +1,42 @@
+# Cloud setup for Claude Code on the web
+
+## What shipped
+
+The local UI has a Cloud page at `http://127.0.0.1:45117/cloud`. It sets up capture for Claude Code on the web and confirms that this machine stored a chat.
+
+The person picks Anthropic-hosted or self-hosted, copies the setup for that choice, starts a cloud session, and presses **I've started a session**. The page says the chat arrived only after `/api/v1/ingest` accepts a Claude Code session that showed up after that press. Success links to the session. If nothing arrives within three minutes, the page keeps the steps, shows a one-shot command to run in the cloud session, and links to GitHub issues. **Set up again** clears the check and keeps the address and key. The page can be closed and opened later.
+
+## Why
+
+Cloud sessions do not hit the local webhook. The bridge on the cloud machine has to be installed, given this machine's address and ingest key, and run as a Stop hook. That used to be a README procedure. The page turns the procedure that was verified against a live Claude Code cloud session into a flow that can be repeated.
+
+## Impact
+
+- Users: a Cloud item in the sidebar, and a line under Settings → Agent capture. Local agent hooks are unchanged.
+- Systems: `~/.selfship/sship-oss/cloud_setup.json` stores the wizard. Each accepted `POST /api/v1/ingest` updates the last ingest recorded there. The ingest response body is unchanged.
+- Adjacent features: Sessions shows the stored chat. The ingest key is still `selfship ingest-key`. Tailscale Funnel is still `scripts/tailscale-ingest.sh`. The page reads a published Funnel address and does not start Tailscale or publish a route.
+
+## How it works
+
+1. `GET /cloud` renders the wizard (`internal/webserver/cloud_page.go`, `cloud.templ`). It is loopback-only, like the rest of the UI.
+2. Anthropic-hosted shows three copy blocks: a setup script that runs `go install` of `selfship-bridge` pinned to this build's `MAJOR.MINOR.PATCH`, the `APTSY_INGEST_URL` and `APTSY_INGEST_KEY` variables, and a Stop hook for the repository's `.claude/settings.json`. The script only installs the binary. The variables are set on the Claude environment, because the setup script runs before those variables exist.
+3. Self-hosted shows one prompt for the person who runs the runners. The page does not change that infrastructure.
+4. `POST /cloud/wait` records the time. `handleCloudIngest` then records each accepted post. A match is a `claude_code` post at or after that time. A post from before the press, or from another tool, does not count.
+5. `GET /cloud/wait` is the poll fragment. It does not look up Tailscale. A direct visit redirects to `/cloud`.
+
+A local build version such as `0.13.0-g<commit>` still pins `@v0.13.0`. A version that is not a semver, such as `dev`, tells the person to use a release build instead of inventing a module version.
+
+## How to operate
+
+- Open `http://127.0.0.1:45117/cloud` on the machine running Selfship.
+- The key comes from `~/.selfship/sship-oss/ingest_key`. The page creates it on first view if it is missing. Rotate it with `selfship ingest-key --rotate`, then open the page again so the snippets show the new key.
+- Save the HTTPS address. A detected Funnel URL is only a suggestion until it is saved.
+- Watch `cloud setup waiting`, `cloud setup captured a session`, and `cloud setup timed out` in the daemon log.
+- Delete `cloud_setup.json` to drop the saved choice. A file that is not JSON is replaced the next time the page saves.
+
+## Limits and follow-ups
+
+- Claude Code on the web is the only agent. Cursor Cloud is not in this flow.
+- The Default Anthropic environment has no setup script and no variables. The page says to use an environment that can be edited.
+- A Stop hook in the repository runs for a cloud session that uses one repository. A thread inside a project does not run it. That hook has not been watched firing on its own. The timeout state includes the command that was verified by hand.
+- The page does not publish Tailscale Funnel and does not send chats to `https://aptsy.selfship.ai`.

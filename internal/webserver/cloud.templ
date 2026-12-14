@@ -1,0 +1,175 @@
+package webserver
+
+templ cloudPageView(page cloudPage) {
+	@shell("Cloud · Selfship", "cloud") {
+		<div class="settings-page">
+			<div class="cloud-stack">
+				<header class="settings-page-header">
+					<h1>Cloud</h1>
+					<p class="settings-page-lead">Send chats from Claude Code on the web to this machine.</p>
+				</header>
+				if page.Error != "" {
+					<div role="alert" class="settings-banner settings-banner--error">
+						<span>{ page.Error }</span>
+					</div>
+				}
+				@cloudChoice(page)
+				if page.Hosting != "" {
+					@cloudAddress(page)
+					if page.Hosting == cloudHostingAnthropic {
+						@cloudAnthropic(page)
+					} else {
+						@cloudSelfHosted(page)
+					}
+					<div class="settings-card">
+						<div class="settings-card-intro">
+							<h3 class="settings-card-title">Check a chat</h3>
+							<p class="settings-card-desc">Start a cloud session, send a message, then confirm here. This page is how you know the chat arrived. The bridge prints nothing when the post is accepted.</p>
+						</div>
+						@cloudWait(page)
+						if page.Phase != "" && page.Phase != "success" {
+							<div class="cloud-card-actions">
+								<form method="post" action="/cloud/reset">
+									<button class="btn btn-sm btn-ghost" type="submit">Set up again</button>
+								</form>
+							</div>
+						}
+					</div>
+				}
+			</div>
+		</div>
+	}
+}
+
+templ cloudChoice(page cloudPage) {
+	<div class="settings-card">
+		<div class="settings-card-intro">
+			<h3 class="settings-card-title">Choose</h3>
+			<p class="settings-card-desc">Claude Code on the web is the agent this setup supports.</p>
+		</div>
+		<form method="post" action="/cloud" class="cloud-choice">
+			<div class="segmented" role="radiogroup" aria-label="Environment">
+				<label class="segmented-item">
+					<input type="radio" name="hosting" value={ cloudHostingAnthropic } checked?={ page.Hosting != cloudHostingSelf }/>
+					<span>Anthropic-hosted</span>
+				</label>
+				<label class="segmented-item">
+					<input type="radio" name="hosting" value={ cloudHostingSelf } checked?={ page.Hosting == cloudHostingSelf }/>
+					<span>Self-hosted</span>
+				</label>
+			</div>
+			<div>
+				<button class="btn btn-sm btn-primary" type="submit">Continue</button>
+			</div>
+		</form>
+	</div>
+}
+
+templ cloudAddress(page cloudPage) {
+	<div class="settings-card">
+		<div class="settings-card-intro">
+			<h3 class="settings-card-title">Address and key</h3>
+			<p class="settings-card-desc">Cloud sessions post to this address. Anyone with the key can add chats to this machine.</p>
+			if page.Origin == "" {
+				<p class="settings-card-desc">No public address is saved. Publish only the ingest path with Tailscale, or paste an https address that reaches this machine.</p>
+			} else if page.UsingDetected {
+				<p class="settings-card-desc">Tailscale Funnel is publishing this address. Save it so the steps keep it when Tailscale is not running.</p>
+			}
+		</div>
+		if !page.AddressSaved && page.Detected == "" {
+			<pre id="cloud-tailscale" class="cloud-copy">{ page.Tailscale }</pre>
+			<div class="cloud-card-actions">
+				<button type="button" class="btn btn-sm btn-ghost" data-copy="cloud-tailscale">Copy</button>
+			</div>
+		}
+		<form method="post" action="/cloud/origin" class="cloud-choice">
+			<label class="settings-field">
+				<span class="settings-field-label">HTTPS address</span>
+				<input class="settings-control" name="origin" value={ page.Origin } placeholder="https://machine.tailnet.ts.net" autocomplete="off" spellcheck="false"/>
+			</label>
+			if page.KeyError != "" {
+				<p class="settings-card-desc">{ page.KeyError }</p>
+			} else {
+				<label class="settings-field">
+					<span class="settings-field-label">Ingest key</span>
+					<input class="settings-control" value={ page.Key } readonly/>
+				</label>
+			}
+			<div>
+				<button class="btn btn-sm btn-primary" type="submit">Save address</button>
+			</div>
+		</form>
+	</div>
+}
+
+templ cloudAnthropic(page cloudPage) {
+	@cloudCopy("cloud-script", "Setup script", "Paste this into the environment's setup script. Use an environment you can edit. The Default environment has no setup script and no variables. Set network access to Full, or Limited with *.ts.net allowed and package managers left on. The script only installs the bridge. Go 1.25 or newer is required, and the cloud VM already has Go.", page.Script, true)
+	@cloudCopy("cloud-env", "Environment variables", "Save these on the environment, then start a new session. A session already running keeps the values it read at startup. The key is one line.", page.EnvBlock, page.CanCopyEnv)
+	@cloudCopy("cloud-hook", "Stop hook", "Add this to the repository's .claude/settings.json. It runs for a cloud session that uses one repository. A thread inside a project does not run it.", page.Hook, true)
+}
+
+templ cloudSelfHosted(page cloudPage) {
+	@cloudCopy("cloud-prompt", "Prompt for the runner owner", "Give this to the person who runs your self-hosted runners. This page cannot change that infrastructure.", page.Prompt, page.CanCopyPrompt)
+}
+
+templ cloudCopy(id string, title string, note string, body string, canCopy bool) {
+	<div class="settings-card">
+		<div class="settings-card-intro">
+			<h3 class="settings-card-title">{ title }</h3>
+			<p class="settings-card-desc">{ note }</p>
+		</div>
+		<pre id={ id } class="cloud-copy">{ body }</pre>
+		<div class="cloud-card-actions">
+			if canCopy {
+				<button type="button" class="btn btn-sm btn-ghost" data-copy={ id }>Copy</button>
+			} else {
+				<button type="button" class="btn btn-sm btn-ghost" disabled>Copy</button>
+			}
+		</div>
+	</div>
+}
+
+templ cloudWait(page cloudPage) {
+	if page.Phase == "success" {
+		<div id="cloud-wait" class="cloud-wait">
+			@cloudWaitBody(page)
+		</div>
+	} else {
+		<div id="cloud-wait" class="cloud-wait" hx-get="/cloud/wait" hx-trigger="every 3s" hx-swap="outerHTML" hx-boost="false">
+			@cloudWaitBody(page)
+		</div>
+	}
+}
+
+templ cloudWaitBody(page cloudPage) {
+	<div class="cloud-choice">
+		if page.Phase == "success" {
+			<p class="settings-card-desc">This machine received a chat from Claude Code on the web.</p>
+			if page.SessionID != "" {
+				<p class="settings-card-desc">Session { page.SessionID }</p>
+			}
+			if page.SessionHref != "" {
+				<p><a href={ templ.URL(page.SessionHref) }>Open the session</a></p>
+			}
+			<form method="post" action="/cloud/reset">
+				<button class="btn btn-sm btn-ghost" type="submit">Set up again</button>
+			</form>
+		} else if page.Phase == "waiting" {
+			<p class="settings-card-desc">Waiting for a chat from Claude Code on the web.</p>
+		} else if page.Phase == "timeout" {
+			<p class="settings-card-desc">No chat has arrived yet. The steps above are still in place. Run this in the cloud session, or report it.</p>
+			<pre id="cloud-oneshot" class="cloud-copy">{ page.Oneshot }</pre>
+			<div class="cloud-card-actions">
+				<button type="button" class="btn btn-sm btn-ghost" data-copy="cloud-oneshot">Copy</button>
+				<a class="btn btn-sm btn-ghost" href={ templ.URL(helpIssuesURL) } target="_blank" rel="noopener noreferrer" hx-boost="false">Report this on GitHub</a>
+			</div>
+			<form method="post" action="/cloud/wait">
+				<button class="btn btn-sm btn-primary" type="submit">I've started a session</button>
+			</form>
+		} else {
+			<form method="post" action="/cloud/wait">
+				<button class="btn btn-sm btn-primary" type="submit">I've started a session</button>
+			</form>
+		}
+	</div>
+}
