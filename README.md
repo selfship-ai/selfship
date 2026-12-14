@@ -60,6 +60,8 @@ Set `SELFSHIP_TOKEN` if you want that secret required on both local ports. Leave
 
 A session that runs on another machine, such as a cloud VM, can post its chat to this daemon. The transcript stays on that machine, so `selfship-bridge --cloud` reads it there and sends the messages to `POST /api/v1/ingest`.
 
+The local UI at `http://127.0.0.1:45117/cloud` walks through this for Claude Code on the web. Choose Anthropic-hosted or self-hosted, copy the setup, start a chat, and the page confirms when this machine has stored it. The steps below are the same setup without the page.
+
 1. On this machine, run `selfship ingest-key`. It prints a key and saves it in `~/.selfship/sship-oss/ingest_key`. The endpoint is off until a key exists. `selfship ingest-key --rotate` replaces it.
 2. Give the cloud machine an HTTPS address that reaches `127.0.0.1:45117`, for example with a tunnel. [Tailscale](#tailscale) below does this with one script.
 3. On the cloud machine, install `selfship-bridge` and set the agent's hook command to `selfship-bridge --cloud claude_code` (or the agent's tool name), with `APTSY_INGEST_URL=https://<that address>` and `APTSY_INGEST_KEY=<the key>`.

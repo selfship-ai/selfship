@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -216,6 +217,76 @@ func TestCloudSetupTimeout(t *testing.T) {
 	reset := cloudGet(t, h, "/cloud")
 	if strings.Contains(reset.Body.String(), "No chat has arrived yet") || !strings.Contains(reset.Body.String(), "I've started a session") {
 		t.Fatalf("reset did not clear the wait:\n%s", reset.Body.String())
+	}
+}
+
+func TestCloudWaitSadPaths(t *testing.T) {
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	now := time.Date(2026, 12, 14, 18, 0, 0, 0, time.UTC)
+	path := t.TempDir() + "/cloud_setup.json"
+	srv := New("127.0.0.1:0", store, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv.SetCloudSetupPath(path)
+	srv.SetCloudKey(func() (string, error) { return "sship_ingest_test", nil })
+	srv.SetIngestKeySource(func() string { return "sship_ingest_test" })
+	srv.SetCloudNow(func() time.Time { return now })
+	lookups := 0
+	srv.SetFunnelOrigin(func() string {
+		lookups++
+		return ""
+	})
+	h := srv.Handler()
+
+	remote := httptest.NewRequest(http.MethodGet, "/cloud", nil)
+	remote.RemoteAddr = "203.0.113.8:9"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, remote)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("remote cloud page = %d", rec.Code)
+	}
+
+	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	broken := cloudGet(t, h, "/cloud")
+	if broken.Code != http.StatusOK || !strings.Contains(broken.Body.String(), "could not be read") {
+		t.Fatalf("corrupt page = %d\n%s", broken.Code, broken.Body.String())
+	}
+	choice := cloudPost(t, h, "/cloud", url.Values{"hosting": {"anthropic"}})
+	if choice.Code != http.StatusSeeOther {
+		t.Fatalf("choice after corrupt file = %d", choice.Code)
+	}
+	if !strings.Contains(cloudGet(t, h, "/cloud").Body.String(), "Setup script") {
+		t.Fatal("choice did not recover the wizard")
+	}
+
+	cloudPost(t, h, "/cloud/wait", nil)
+	lookups = 0
+	req := httptest.NewRequest(http.MethodGet, "/cloud/wait", nil)
+	req.RemoteAddr = "127.0.0.1:9"
+	req.Header.Set("HX-Request", "true")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if lookups != 0 {
+		t.Fatalf("wait poll looked up funnel %d times", lookups)
+	}
+	other := cloudingest.Body{
+		Tool:    "cursor",
+		Session: cloudingest.Session{SessionID: "cursor-cloud"},
+		Messages: []cloudingest.Message{{
+			SourceMessageID: "u1", Seq: 0, Kind: storage.KindUserText, Role: "user", Text: "no",
+		}},
+	}
+	if got := postIngestLocal(t, h, other); got.Code != http.StatusOK {
+		t.Fatalf("cursor ingest = %d", got.Code)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if strings.Contains(rec.Body.String(), "cursor-cloud") || strings.Contains(rec.Body.String(), "received a chat") {
+		t.Fatalf("another tool counted as the check:\n%s", rec.Body.String())
 	}
 }
 

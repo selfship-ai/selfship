@@ -124,7 +124,15 @@ func (s *Server) updateCloudState(fn func(*cloudState)) error {
 	defer s.cloudMu.Unlock()
 	st, err := readCloudState(s.cloudPath())
 	if err != nil {
-		return err
+		var syntax *json.SyntaxError
+		var typ *json.UnmarshalTypeError
+		if !errors.As(err, &syntax) && !errors.As(err, &typ) {
+			return err
+		}
+		if s.logger != nil {
+			s.logger.Warn("cloud setup state reset", "component", "cloud", "error", err)
+		}
+		st = cloudState{}
 	}
 	fn(&st)
 	return writeCloudState(s.cloudPath(), st)

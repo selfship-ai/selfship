@@ -34,7 +34,7 @@ type cloudPage struct {
 }
 
 func (s *Server) handleCloudSetup(w http.ResponseWriter, r *http.Request) {
-	page, err := s.cloudView(r)
+	page, err := s.cloudView(r, true)
 	if err != nil {
 		s.logCloud(slog.LevelWarn, "cloud setup page", "error", err)
 		page.Error = "The saved cloud setup could not be read."
@@ -47,7 +47,7 @@ func (s *Server) handleCloudWait(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/cloud", http.StatusSeeOther)
 		return
 	}
-	page, err := s.cloudView(r)
+	page, err := s.cloudView(r, false)
 	if err != nil {
 		s.logCloud(slog.LevelWarn, "cloud setup wait", "error", err)
 		page.Error = "The saved cloud setup could not be read."
@@ -130,7 +130,7 @@ func (s *Server) handleCloudReset(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/cloud", http.StatusSeeOther)
 }
 
-func (s *Server) cloudView(r *http.Request) (cloudPage, error) {
+func (s *Server) cloudView(r *http.Request, detect bool) (cloudPage, error) {
 	st, phase, err := s.prepareCloudState()
 	page := cloudPage{
 		Hosting:   st.Hosting,
@@ -146,7 +146,9 @@ func (s *Server) cloudView(r *http.Request) (cloudPage, error) {
 	if r.URL.Query().Get("error") == "address" {
 		page.Error = "The address must be an https origin, with no path."
 	}
-	page.Detected = s.detectedOrigin()
+	if detect {
+		page.Detected = s.detectedOrigin()
+	}
 	page.AddressSaved = st.Origin != ""
 	shown := st.Origin
 	if shown == "" {
