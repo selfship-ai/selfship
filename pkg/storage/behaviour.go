@@ -207,3 +207,65 @@ func (s *Store) AllActivityForBehaviour() ([]SpokenRow, error) {
 	return out, rows.Err()
 }
 
+// ListBehaviourTurns returns all stored post-agent human decision turns ordered
+// chronologically by session start time and turn index.
+func (s *Store) ListBehaviourTurns() ([]BehaviourTurn, error) {
+	rows, err := s.db.Query(`
+		SELECT tool, session_id, idx, started_at, prev_intent, intent, prev_failed, phase, dtype, why
+		FROM behaviour_turns
+		ORDER BY started_at, tool, session_id, idx`)
+	if err != nil {
+		return nil, fmt.Errorf("storage: list behaviour turns: %w", err)
+	}
+	defer rows.Close()
+	var out []BehaviourTurn
+	for rows.Next() {
+		var t BehaviourTurn
+		if err := rows.Scan(
+			&t.Tool, &t.SessionID, &t.Idx, &t.StartedAt,
+			&t.PrevIntent, &t.Intent, &t.PrevFailed, &t.Phase, &t.DType, &t.Why,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// SessionActivityForBehaviour returns the sessions.id row ID and all spoken + tool
+// messages for one (tool, session_id) pair, ordered by seq and id.
+func (s *Store) SessionActivityForBehaviour(tool, sessionID string) (int64, []SpokenRow, error) {
+	var rowID int64
+	_ = s.db.QueryRow(`SELECT id FROM sessions WHERE tool = ? AND session_id = ?`, tool, sessionID).Scan(&rowID)
+	rows, err := s.db.Query(`
+		SELECT id, tool, session_id, kind,
+		       CASE WHEN kind = 'tool_result' THEN substr(COALESCE(text, ''), 1, ?) ELSE COALESCE(text, '') END,
+		       seq, COALESCE(tool_name, ''), COALESCE(tool_call_id, ''), COALESCE(is_error, 0),
+		       CASE WHEN kind = 'tool_call' THEN COALESCE(substr(payload -> '$.input', 1, ?), '') ELSE '' END,
+		       CASE WHEN kind = 'tool_result' THEN COALESCE(
+		           payload ->> '$.output.exitCode', payload ->> '$.output.exit_code',
+		           payload ->> '$.output.metadata.exit_code', '') ELSE '' END
+		FROM messages
+		WHERE tool = ? AND session_id = ?
+		  AND ((kind IN ('user_text', 'assistant_text') AND TRIM(text) != '')
+		    OR kind IN ('tool_call', 'tool_result'))
+		ORDER BY seq, id`,
+		activityResultBytes, activityInputBytes, tool, sessionID,
+	)
+	if err != nil {
+		return rowID, nil, fmt.Errorf("storage: session activity for behaviour: %w", err)
+	}
+	defer rows.Close()
+	var out []SpokenRow
+	for rows.Next() {
+		var r SpokenRow
+		var isErr int
+		if err := rows.Scan(&r.ID, &r.Tool, &r.SessionID, &r.Kind, &r.Text, &r.Seq,
+			&r.ToolName, &r.ToolCallID, &isErr, &r.Input, &r.ExitCode); err != nil {
+			return rowID, nil, err
+		}
+		r.IsError = isErr != 0
+		out = append(out, r)
+	}
+	return rowID, out, rows.Err()
+}

@@ -110,6 +110,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /skills/analyse", s.loopbackOnly(s.handleSkillsAnalyse))
 	mux.HandleFunc("GET /behaviour", s.loopbackOnly(s.handleBehaviour))
 	mux.HandleFunc("POST /behaviour/analyse", s.loopbackOnly(s.handleBehaviourAnalyse))
+	mux.HandleFunc("POST /behaviour/predict", s.loopbackOnly(s.handleBehaviourPredict))
+	mux.HandleFunc("POST /behaviour/replay", s.loopbackOnly(s.handleBehaviourReplay))
 	mux.HandleFunc("GET /sessions/{id}", s.loopbackOnly(s.handleSession))
 	mux.HandleFunc("GET /settings", s.loopbackOnly(s.handleSettings))
 	mux.HandleFunc("POST /settings", s.loopbackOnly(s.handleSettingsSave))

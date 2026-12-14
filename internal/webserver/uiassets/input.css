@@ -1647,4 +1647,227 @@ details {
   border: 1px solid var(--color-base-300);
   background: var(--color-base-100);
 }
+.beh-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.beh-holdout-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+  padding: 0.875rem 1.25rem;
+  border-bottom: 1px solid var(--settings-border);
+  background: color-mix(in oklab, var(--color-base-content) 3%, transparent);
+}
+.beh-holdout-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+.beh-holdout-lbl {
+  font-size: 0.72rem;
+  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+}
+.beh-holdout-val {
+  font-size: 1.15rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.beh-holdout-sub {
+  font-size: 0.72rem;
+  color: color-mix(in oklab, var(--color-base-content) 54%, transparent);
+}
+.beh-verify-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1.125rem 1.25rem;
+}
+.beh-verify-textarea {
+  resize: vertical;
+  min-height: 4.5rem;
+  line-height: 1.45;
+}
+.beh-verify-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.75rem;
+}
+.beh-verify-more {
+  border: 1px solid var(--settings-border);
+  border-radius: 0.6rem;
+  padding: 0.55rem 0.8rem;
+  background: color-mix(in oklab, var(--color-base-content) 2%, transparent);
+}
+.beh-verify-more summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--color-base-content) 76%, transparent);
+}
+.beh-verify-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+.beh-verify-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.beh-verify-buttons {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.htmx-indicator {
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.htmx-request .htmx-indicator,
+.htmx-request.htmx-indicator {
+  opacity: 1;
+}
+.beh-verify-output {
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+  padding: 1.125rem 1.25rem 1.25rem;
+  border-top: 1px solid var(--settings-border);
+}
+.beh-pred-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.beh-pred-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: 1.25rem;
+}
+.beh-pred-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.beh-pred-title {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: color-mix(in oklab, var(--color-base-content) 82%, transparent);
+}
+.beh-pred-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.beh-delta {
+  margin-left: 0.3rem;
+  font-size: 0.72rem;
+  color: color-mix(in oklab, var(--color-base-content) 56%, transparent);
+}
+.beh-delta--up {
+  color: var(--color-warning, #d97706);
+}
+.beh-delta--down {
+  color: var(--color-success, #16a34a);
+}
+.beh-evidence-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+.beh-evidence-item {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--settings-border);
+  border-radius: 0.6rem;
+  background: color-mix(in oklab, var(--color-base-content) 2%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.beh-evidence-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.beh-evidence-actual {
+  font-size: 0.76rem;
+  color: color-mix(in oklab, var(--color-base-content) 76%, transparent);
+}
+.beh-evidence-link {
+  margin-left: auto;
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-decoration: none;
+  color: var(--color-primary, #2563eb);
+}
+.beh-evidence-link:hover {
+  text-decoration: underline;
+}
+.beh-evidence-line {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: color-mix(in oklab, var(--color-base-content) 76%, transparent);
+}
+.beh-replay-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.beh-replay-context {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--settings-border);
+  border-radius: 0.6rem;
+  background: color-mix(in oklab, var(--color-base-content) 3%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.beh-replay-reveal {
+  border: 1px solid var(--settings-border);
+  border-radius: 0.6rem;
+  padding: 0.65rem 0.85rem;
+  background: color-mix(in oklab, var(--color-base-content) 2%, transparent);
+}
+.beh-replay-reveal summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.beh-replay-actual {
+  margin-top: 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.beh-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+}
+.beh-badge--hit {
+  background: color-mix(in oklab, #22c55e 18%, transparent);
+  color: #22c55e;
+}
+.beh-badge--near {
+  background: color-mix(in oklab, #3b82f6 18%, transparent);
+  color: #60a5fa;
+}
+.beh-badge--miss {
+  background: color-mix(in oklab, #f59e0b 18%, transparent);
+  color: #f59e0b;
+}
 

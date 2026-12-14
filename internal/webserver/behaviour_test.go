@@ -99,11 +99,36 @@ func TestBehaviourPageRendersInsightsWorkflowsAndToggle(t *testing.T) {
 		`data-radar-meta="33% · 150"`,
 		"Ready to advance 33%",
 		"Pivot / next task 20%",
+		"Verify learned behaviour",
+		`hx-post="/behaviour/predict"`,
 		`src="/static/behaviour.js"`,
 		`id="more-workflows" hidden`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("behaviour page missing %q", want)
+		}
+	}
+
+	// Seed turns so POST /behaviour/predict returns empirical probabilities.
+	if err := store.ReplaceBehaviourTurns([]storage.BehaviourTurn{
+		{Tool: "cursor", SessionID: "s1", Idx: 1, StartedAt: "2026-10-01T00:00:00Z", PrevIntent: "build", Intent: "debug", PrevFailed: 1, Phase: "early", DType: "correct_reject", Why: "distrust_or_error"},
+		{Tool: "cursor", SessionID: "s2", Idx: 1, StartedAt: "2026-10-02T00:00:00Z", PrevIntent: "build", Intent: "debug", PrevFailed: 1, Phase: "early", DType: "correct_reject", Why: "distrust_or_error"},
+		{Tool: "cursor", SessionID: "s3", Idx: 1, StartedAt: "2026-10-03T00:00:00Z", PrevIntent: "verify", Intent: "ship", PrevFailed: 0, Phase: "mid", DType: "approve_ship", Why: "ready_to_advance"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	predReq := httptest.NewRequest(http.MethodPost, "/behaviour/predict", strings.NewReader("scenario=test+failed&work_type=build&failed=failed&mode=empirical&options=Fix+the+test%0ASkip+and+commit"))
+	predReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	predReq.RemoteAddr = "127.0.0.1:9"
+	predRec := httptest.NewRecorder()
+	h.ServeHTTP(predRec, predReq)
+	if predRec.Code != http.StatusOK {
+		t.Fatalf("POST /behaviour/predict status = %d, body = %s", predRec.Code, predRec.Body.String())
+	}
+	pbody := predRec.Body.String()
+	for _, want := range []string{"Top steering moves", "Top underlying drivers", "Candidate choices", "Fix the test", "Correct / reject"} {
+		if !strings.Contains(pbody, want) {
+			t.Errorf("predict response missing %q", want)
 		}
 	}
 

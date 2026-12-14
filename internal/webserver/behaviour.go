@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/selfship-ai/selfship/internal/evaluation"
 	"github.com/selfship-ai/selfship/pkg/behaviour"
+	"github.com/selfship-ai/selfship/pkg/inference"
 )
 
 const initialWorkflowLimit = 6
@@ -27,6 +29,8 @@ type behaviourPage struct {
 	TopWorkflows       []behaviour.Workflow
 	MoreWorkflows      []behaviour.Workflow
 	MaxWorkflowSess    int
+	HasHoldout         bool
+	Holdout            behaviour.HoldoutMetrics
 }
 
 func (s *Server) handleBehaviour(w http.ResponseWriter, r *http.Request) {
@@ -54,6 +58,81 @@ func (s *Server) handleBehaviourAnalyse(w http.ResponseWriter, r *http.Request) 
 	}
 	behaviour.Wake()
 	http.Redirect(w, r, "/behaviour?started=1", http.StatusSeeOther)
+}
+
+func (s *Server) handleBehaviourPredict(w http.ResponseWriter, r *http.Request) {
+	if s.store == nil {
+		http.Error(w, "store unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form", http.StatusBadRequest)
+		return
+	}
+	mode := strings.TrimSpace(r.FormValue("mode"))
+	if mode != behaviour.ModeBlended {
+		mode = behaviour.ModeEmpirical
+	}
+	var opts []string
+	for _, line := range strings.Split(r.FormValue("options"), "\n") {
+		if t := strings.TrimSpace(line); t != "" {
+			opts = append(opts, t)
+		}
+	}
+	req := behaviour.ScenarioRequest{
+		Scenario: r.FormValue("scenario"),
+		WorkType: r.FormValue("work_type"),
+		Failed:   r.FormValue("failed"),
+		Phase:    r.FormValue("phase"),
+		Tool:     r.FormValue("tool"),
+		PrevWhy:  r.FormValue("prev_why"),
+		Options:  opts,
+		Mode:     mode,
+		TopK:     4,
+	}
+	var client inference.ChoiceClient
+	if mode == behaviour.ModeBlended {
+		if c, _, err := evaluation.DecisionClient(evaluation.ConfigPath()); err == nil {
+			client = c
+		}
+	}
+	pred, err := behaviour.Predict(r.Context(), s.store, client, req)
+	if err != nil {
+		http.Error(w, "prediction failed: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	renderPage(w, r, http.StatusOK, behaviourPredictResult(pred))
+}
+
+func (s *Server) handleBehaviourReplay(w http.ResponseWriter, r *http.Request) {
+	if s.store == nil {
+		http.Error(w, "store unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form", http.StatusBadRequest)
+		return
+	}
+	mode := strings.TrimSpace(r.FormValue("mode"))
+	if mode != behaviour.ModeBlended {
+		mode = behaviour.ModeEmpirical
+	}
+	idx, _ := strconv.Atoi(strings.TrimSpace(r.FormValue("index")))
+	if idx < 0 {
+		idx = 0
+	}
+	var client inference.ChoiceClient
+	if mode == behaviour.ModeBlended {
+		if c, _, err := evaluation.DecisionClient(evaluation.ConfigPath()); err == nil {
+			client = c
+		}
+	}
+	rc, err := behaviour.SampleReplay(r.Context(), s.store, client, mode, idx)
+	if err != nil {
+		renderPage(w, r, http.StatusOK, behaviourVerifyError(err.Error()))
+		return
+	}
+	renderPage(w, r, http.StatusOK, behaviourReplayResult(rc, mode))
 }
 
 func (s *Server) loadBehaviourPage() (behaviourPage, error) {
@@ -92,9 +171,36 @@ func (s *Server) loadBehaviourPage() (behaviourPage, error) {
 					page.MaxWorkflowSess = wf.Sessions
 				}
 			}
+			if turns, err := s.store.ListBehaviourTurns(); err == nil && len(turns) > 0 {
+				hm := behaviour.EvaluateHoldout(turns)
+				if hm.TestTurns > 0 {
+					page.Holdout = hm
+					page.HasHoldout = true
+				}
+			}
 		}
 	}
 	return page, nil
+}
+
+func behDelta(v float64) string {
+	if v > 0.4 {
+		return fmt.Sprintf("+%.0f%%", v)
+	}
+	if v < -0.4 {
+		return fmt.Sprintf("%.0f%%", v)
+	}
+	return "0%"
+}
+
+func behDeltaClass(v float64) string {
+	if v >= 2 {
+		return "beh-delta beh-delta--up"
+	}
+	if v <= -2 {
+		return "beh-delta beh-delta--down"
+	}
+	return "beh-delta"
 }
 
 func behPct(v float64) string {

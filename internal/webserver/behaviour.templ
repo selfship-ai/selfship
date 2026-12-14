@@ -14,9 +14,14 @@ templ behaviourPageView(page behaviourPage) {
 					<h1>Behaviour</h1>
 					<p class="page-lead">How and why you steer your coding agents across sessions.</p>
 				</div>
-				<form method="post" action="/behaviour/analyse" class="beh-header-action">
-					<button class="settings-btn settings-btn--primary" type="submit">Analyse Now</button>
-				</form>
+				<div class="beh-header-actions">
+					if page.HasData {
+						<a href="#beh-verify" class="settings-btn settings-btn--secondary">Verify behaviour</a>
+					}
+					<form method="post" action="/behaviour/analyse" class="beh-header-action">
+						<button class="settings-btn settings-btn--primary" type="submit">Analyse Now</button>
+					</form>
+				</div>
 			</header>
 			<div id="behaviour-status" data-poll?={ page.ProviderConfigured && (page.Running || page.Queued) }>
 				if !page.ProviderConfigured {
@@ -79,6 +84,7 @@ templ behaviourPageView(page behaviourPage) {
 							</div>
 						</section>
 					}
+					@behaviourVerifySection(page)
 					if len(page.TopWorkflows) > 0 {
 						<section class="settings-section" id="beh-workflows">
 							<div class="beh-section-head">
@@ -286,5 +292,344 @@ templ behaviourTriggerCard(title, desc string, rows []behaviour.TriggerRow) {
 				</div>
 			}
 		</div>
+	</div>
+}
+
+templ behaviourVerifySection(page behaviourPage) {
+	<section class="settings-section" id="beh-verify">
+		<div class="beh-section-head">
+			<h2 class="settings-section-title">Verify learned behaviour</h2>
+		</div>
+		<div class="settings-card">
+			<div class="settings-card-intro">
+				<h3 class="settings-card-title">Scenario simulator &amp; holdout check</h3>
+				<p class="settings-card-desc">Test what the learned associations predict you will do in a scenario, or replay a real past turn from your holdout sessions with your reply hidden.</p>
+			</div>
+			if page.HasHoldout {
+				<div class="beh-holdout-strip">
+					<div class="beh-holdout-item">
+						<span class="beh-holdout-lbl">Holdout Steering Top-3</span>
+						<span class="beh-holdout-val">{ behPct(page.Holdout.DTypeTop3) }</span>
+						<span class="beh-holdout-sub">Top-1 { behPct(page.Holdout.DTypeTop1) } (majority { behPct(page.Holdout.DTypeMajority) })</span>
+					</div>
+					<div class="beh-holdout-item">
+						<span class="beh-holdout-lbl">Holdout Driver Top-3</span>
+						<span class="beh-holdout-val">{ behPct(page.Holdout.WhyTop3) }</span>
+						<span class="beh-holdout-sub">Top-1 { behPct(page.Holdout.WhyTop1) } (majority { behPct(page.Holdout.WhyMajority) })</span>
+					</div>
+					<div class="beh-holdout-item">
+						<span class="beh-holdout-lbl">Holdout Split</span>
+						<span class="beh-holdout-val">{ fmt.Sprint(page.Holdout.TestTurns) } turns</span>
+						<span class="beh-holdout-sub">{ fmt.Sprint(page.Holdout.TestSessions) } recent sessions vs { fmt.Sprint(page.Holdout.TrainSessions) } earlier</span>
+					</div>
+				</div>
+			}
+			<form
+				class="beh-verify-form"
+				hx-post="/behaviour/predict"
+				hx-target="#beh-verify-result"
+				hx-swap="innerHTML"
+				hx-indicator="#beh-verify-busy"
+			>
+				<label class="settings-field">
+					<span class="settings-field-label">Example scenario</span>
+					<textarea
+						class="settings-control beh-verify-textarea"
+						name="scenario"
+						rows="3"
+						placeholder="e.g. I asked the agent to refactor auth middleware. It touched 6 files, one test timed out, and it is asking whether to skip the flaky test and commit."
+					></textarea>
+				</label>
+				<div class="beh-verify-grid">
+					<label class="settings-field">
+						<span class="settings-field-label">Work type</span>
+						<select class="settings-control" name="work_type">
+							<option value="auto">Auto</option>
+							<option value="plan">Plan</option>
+							<option value="build">Build</option>
+							<option value="debug">Debug</option>
+							<option value="verify">Verify</option>
+							<option value="review">Review</option>
+							<option value="ship">Ship</option>
+							<option value="ops">Ops</option>
+							<option value="research">Research</option>
+							<option value="write">Write</option>
+						</select>
+					</label>
+					<label class="settings-field">
+						<span class="settings-field-label">Agent step outcome</span>
+						<select class="settings-control" name="failed">
+							<option value="auto">Auto</option>
+							<option value="clean">Clean step</option>
+							<option value="failed">Tool / test failed</option>
+						</select>
+					</label>
+					<label class="settings-field">
+						<span class="settings-field-label">Session phase</span>
+						<select class="settings-control" name="phase">
+							<option value="">Any</option>
+							<option value="early">Early (turns 1–2)</option>
+							<option value="mid">Mid (turns 3–6)</option>
+							<option value="late">Late (turns 7+)</option>
+						</select>
+					</label>
+					<label class="settings-field">
+						<span class="settings-field-label">Coding agent</span>
+						<select class="settings-control" name="tool">
+							<option value="">Any</option>
+							<option value="cursor">Cursor</option>
+							<option value="claude_code">Claude Code</option>
+							<option value="hermes">Hermes</option>
+							<option value="codex">Codex</option>
+							<option value="goose">Goose</option>
+							<option value="openhands">OpenHands</option>
+						</select>
+					</label>
+				</div>
+				<details class="beh-verify-more">
+					<summary>Custom candidate choices (optional A/B/C/D) &amp; previous driver</summary>
+					<div class="beh-verify-more-body">
+						<label class="settings-field">
+							<span class="settings-field-label">Custom choices (2–4 options, one per line)</span>
+							<textarea
+								class="settings-control beh-verify-textarea"
+								name="options"
+								rows="3"
+								placeholder={"Ask it to fix the failing test first\nInspect the test logs myself\nSkip the flaky test and commit\nRevert the refactor"}
+							></textarea>
+						</label>
+						<label class="settings-field">
+							<span class="settings-field-label">Previous turn driver</span>
+							<select class="settings-control" name="prev_why">
+								<option value="">None / unknown</option>
+								<option value="ready_to_advance">Ready to advance</option>
+								<option value="distrust_or_error">Distrust or error</option>
+								<option value="needs_research">Needs more research</option>
+								<option value="different_pov">Different point of view</option>
+								<option value="risk_or_safety">Risk or safety</option>
+								<option value="scope_or_focus">Scope or focus</option>
+								<option value="did_not_understand">Didn't understand</option>
+								<option value="priority_shift">Priority shift</option>
+							</select>
+						</label>
+					</div>
+				</details>
+				<div class="beh-verify-footer">
+					<div class="segmented" role="radiogroup" aria-label="Prediction engine mode">
+						<label class="segmented-item">
+							<input type="radio" name="mode" value="empirical" checked/>
+							<span>Learned associations (instant)</span>
+						</label>
+						<label class="segmented-item">
+							<input type="radio" name="mode" value="blended" disabled?={ !page.ProviderConfigured }/>
+							<span>Associations + Jev</span>
+						</label>
+					</div>
+					<div class="beh-verify-buttons">
+						<span id="beh-verify-busy" class="htmx-indicator settings-hint">Predicting…</span>
+						<button
+							type="button"
+							class="settings-btn settings-btn--secondary"
+							hx-post="/behaviour/replay"
+							hx-target="#beh-verify-result"
+							hx-swap="innerHTML"
+							hx-include="[name='mode']"
+							hx-vals='{"index":0}'
+							hx-indicator="#beh-verify-busy"
+						>Test on a real past turn</button>
+						<button type="submit" class="settings-btn settings-btn--primary">Predict choices</button>
+					</div>
+				</div>
+			</form>
+			<div id="beh-verify-result"></div>
+		</div>
+	</section>
+}
+
+templ behaviourVerifyError(msg string) {
+	<div class="beh-verify-output">
+		<div role="alert" class="settings-banner settings-banner--error">
+			<span>{ msg }</span>
+		</div>
+	</div>
+}
+
+templ behaviourPredictResult(pred behaviour.Prediction) {
+	<div class="beh-verify-output">
+		if pred.Warning != "" {
+			<div role="alert" class="settings-banner settings-banner--error">
+				<span>{ pred.Warning }</span>
+			</div>
+		}
+		<div class="beh-pred-meta">
+			if pred.UsedJev {
+				<span class="beh-chip"><strong>Blended</strong> (Associations + Jev)</span>
+			} else {
+				<span class="beh-chip"><strong>Empirical</strong> (pure learned associations)</span>
+			}
+			<span class="beh-chip">{ fmt.Sprint(pred.MatchedTurns) } matching turns / { fmt.Sprint(pred.TotalTurns) } total</span>
+			if pred.InferredWorkType != "" {
+				<span class="beh-chip">Inferred work: <strong>{ pred.InferredWorkType }</strong></span>
+			}
+			if pred.InferredFailed != "" {
+				<span class="beh-chip">Inferred: <strong>{ pred.InferredFailed }</strong></span>
+			}
+		</div>
+		if len(pred.CustomChoices) > 0 {
+			<div class="beh-pred-block">
+				<h4 class="beh-pred-title">Candidate choices</h4>
+				@behaviourPredList(pred.CustomChoices, pred.UsedJev, false)
+			</div>
+		}
+		<div class="beh-pred-cols">
+			<div class="beh-pred-block">
+				<h4 class="beh-pred-title">Top steering moves</h4>
+				@behaviourPredList(pred.SteeringChoices, pred.UsedJev, false)
+			</div>
+			<div class="beh-pred-block">
+				<h4 class="beh-pred-title">Top underlying drivers</h4>
+				@behaviourPredList(pred.WhyChoices, pred.UsedJev, true)
+			</div>
+		</div>
+		if len(pred.Attributions) > 0 {
+			<div class="beh-pred-block">
+				<h4 class="beh-pred-title">Why the engine thinks this</h4>
+				<div class="beh-chips">
+					for _, a := range pred.Attributions {
+						<span class="beh-chip">
+							{ a.Feature } (n={ fmt.Sprint(a.SampleN) }) → <strong>{ a.TopChoice } { behDelta(a.DeltaPct) }</strong>
+						</span>
+					}
+				</div>
+			</div>
+		}
+		if len(pred.Evidence) > 0 {
+			<div class="beh-pred-block">
+				<h4 class="beh-pred-title">Similar moments in your history</h4>
+				<div class="beh-evidence-list">
+					for _, ev := range pred.Evidence {
+						<article class="beh-evidence-item">
+							<div class="beh-evidence-head">
+								<span class="beh-chip">{ ev.WorkType }</span>
+								if ev.Failed {
+									<span class="beh-chip">Tool failed</span>
+								}
+								<span class="beh-chip">{ ev.ToolLabel }</span>
+								<span class="beh-evidence-actual">Actual: <strong>{ ev.ActualDType }</strong> · { ev.ActualWhy }</span>
+								if ev.SessionRowID > 0 {
+									<a class="beh-evidence-link" href={ templ.URL(fmt.Sprintf("/sessions/%d", ev.SessionRowID)) }>Open session →</a>
+								}
+							</div>
+							if ev.AgentReply != "" {
+								<p class="beh-evidence-line"><strong>Agent:</strong> { ev.AgentReply }</p>
+							}
+							<p class="beh-evidence-line"><strong>You:</strong> { ev.ActualReply }</p>
+						</article>
+					}
+				</div>
+			</div>
+		}
+	</div>
+}
+
+templ behaviourPredList(choices []behaviour.ChoiceProb, showEmpirical bool, colorFriction bool) {
+	<div class="beh-pred-list">
+		for _, c := range choices {
+			<div class="beh-bar-row">
+				<div class="beh-bar-head">
+					<span class="beh-bar-label">{ c.Label }</span>
+					<span class="beh-bar-meta">
+						<strong>{ behPct(c.Prob) }</strong>
+						<span class={ behDeltaClass(c.DeltaPct) }>{ behDelta(c.DeltaPct) } vs base</span>
+						if showEmpirical && c.EmpiricalPct > 0 {
+							<span>· emp { behPct(c.EmpiricalPct) }</span>
+						}
+					</span>
+				</div>
+				<div class="beh-bar-track">
+					if colorFriction && c.IsFriction {
+						<div class="beh-bar-fill beh-bar-fill--friction" style={ behBarWidth(c.Prob) }></div>
+					} else if colorFriction {
+						<div class="beh-bar-fill beh-bar-fill--progress" style={ behBarWidth(c.Prob) }></div>
+					} else {
+						<div class="beh-bar-fill" style={ behBarWidth(c.Prob) }></div>
+					}
+				</div>
+				if c.Description != "" {
+					<p class="beh-bar-desc">{ c.Description }</p>
+				}
+			</div>
+		}
+	</div>
+}
+
+templ behaviourReplayResult(rc behaviour.ReplayCase, mode string) {
+	<div class="beh-verify-output">
+		<div class="beh-replay-head">
+			<div>
+				<h4 class="beh-pred-title">Holdout replay · turn { fmt.Sprint(rc.Index + 1) } of { fmt.Sprint(rc.TotalPool) }</h4>
+				<div class="beh-pred-meta">
+					<span class="beh-chip">{ rc.WorkType }</span>
+					if rc.Failed {
+						<span class="beh-chip">Tool failed</span>
+					} else {
+						<span class="beh-chip">Clean step</span>
+					}
+					<span class="beh-chip">{ rc.ToolLabel }</span>
+					<span class="beh-chip">Phase: { rc.Phase }</span>
+				</div>
+			</div>
+			<button
+				type="button"
+				class="settings-btn settings-btn--secondary beh-toggle-btn"
+				hx-post="/behaviour/replay"
+				hx-target="#beh-verify-result"
+				hx-swap="innerHTML"
+				hx-vals={ fmt.Sprintf(`{"index":%d,"mode":%q}`, rc.Index+1, mode) }
+				hx-indicator="#beh-verify-busy"
+			>Next real turn →</button>
+		</div>
+		<div class="beh-replay-context">
+			if rc.PrevUser != "" {
+				<p class="beh-evidence-line"><strong>Earlier you asked:</strong> { rc.PrevUser }</p>
+			}
+			<p class="beh-evidence-line"><strong>Agent replied:</strong> { rc.AgentReply }</p>
+		</div>
+		<div class="beh-pred-cols">
+			<div class="beh-pred-block">
+				<h4 class="beh-pred-title">Predicted steering moves (trained only on earlier sessions)</h4>
+				@behaviourPredList(rc.Prediction.SteeringChoices, rc.Prediction.UsedJev, false)
+			</div>
+			<div class="beh-pred-block">
+				<h4 class="beh-pred-title">Predicted underlying drivers</h4>
+				@behaviourPredList(rc.Prediction.WhyChoices, rc.Prediction.UsedJev, true)
+			</div>
+		</div>
+		<details class="beh-replay-reveal">
+			<summary>Reveal what you actually did</summary>
+			<div class="beh-replay-actual">
+				<div class="beh-pred-meta">
+					if rc.HitDTypeTop1 {
+						<span class="beh-badge beh-badge--hit">Steering: Top-1 Hit</span>
+					} else if rc.HitDTypeTop3 {
+						<span class="beh-badge beh-badge--near">Steering: Top-3 Hit</span>
+					} else {
+						<span class="beh-badge beh-badge--miss">Steering: Missed</span>
+					}
+					if rc.HitWhyTop1 {
+						<span class="beh-badge beh-badge--hit">Driver: Top-1 Hit</span>
+					} else if rc.HitWhyTop3 {
+						<span class="beh-badge beh-badge--near">Driver: Top-3 Hit</span>
+					} else {
+						<span class="beh-badge beh-badge--miss">Driver: Missed</span>
+					}
+					if rc.SessionRowID > 0 {
+						<a class="beh-evidence-link" href={ templ.URL(fmt.Sprintf("/sessions/%d", rc.SessionRowID)) }>Open session →</a>
+					}
+				</div>
+				<p class="beh-evidence-line"><strong>Your actual reply:</strong> { rc.ActualReply }</p>
+				<p class="beh-evidence-line"><strong>Actual move / driver:</strong> { rc.ActualDType } · { rc.ActualWhy }</p>
+			</div>
+		</details>
 	</div>
 }
