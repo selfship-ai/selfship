@@ -37,6 +37,15 @@ templ shell(title string, activeNav string) {
 								<span class="app-nav-label">Sessions</span>
 							</a>
 						}
+						if activeNav == "cloud" {
+							<a href="/cloud" class="app-nav-item is-active" aria-current="page">
+								<span class="app-nav-label">Cloud</span>
+							</a>
+						} else {
+							<a href="/cloud" class="app-nav-item">
+								<span class="app-nav-label">Cloud</span>
+							</a>
+						}
 						if activeNav == "skills" {
 							<a href="/skills" class="app-nav-item is-active" aria-current="page">
 								<span class="app-nav-label">Skills</span>

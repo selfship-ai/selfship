@@ -160,6 +160,7 @@ func (s *Server) handleCloudIngest(w http.ResponseWriter, r *http.Request) {
 		"received", len(msgs),
 		"status", sess.ExtractionStatus,
 	)
+	s.recordCloudIngest(sess)
 	if s.eventBus != nil {
 		s.eventBus.Publish(context.Background(), Event{Name: "session.ingested", Payload: sess, At: time.Now()})
 	}

@@ -92,6 +92,7 @@ templ settingsPageView(page settingsPage) {
 								<div class="settings-card-intro">
 									<h3 class="settings-card-title">Agent capture</h3>
 									<p class="settings-card-desc">Enable hooks for each coding agent installed on this machine.</p>
+									<p class="settings-card-desc">Cloud sessions from Claude Code on the web are set up on <a href="/cloud">Cloud</a>.</p>
 								</div>
 								if len(page.Tools) == 0 {
 									<p class="settings-empty">No tools in the config file yet. <code class="settings-code">selfship init</code> records the ones it finds.</p>

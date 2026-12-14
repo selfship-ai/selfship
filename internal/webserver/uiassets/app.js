@@ -1,4 +1,24 @@
 (function () {
+  if (!document.documentElement.dataset.copyBound) {
+    document.documentElement.dataset.copyBound = "1";
+    document.addEventListener("click", async (event) => {
+      const btn = event.target.closest("[data-copy]");
+      if (!btn) return;
+      const el = document.getElementById(btn.getAttribute("data-copy"));
+      if (!el) return;
+      const label = btn.textContent;
+      try {
+        await navigator.clipboard.writeText(el.textContent);
+        btn.textContent = "Copied";
+      } catch (e) {
+        btn.textContent = "Copy failed";
+      }
+      setTimeout(() => {
+        btn.textContent = label;
+      }, 1500);
+    });
+  }
+
   const toggle = document.getElementById("nav-toggle");
   if (toggle) {
     document.querySelectorAll(".app-frame a[href]").forEach((link) => {

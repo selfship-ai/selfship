@@ -30,17 +30,22 @@ const (
 
 // Server receives local HTTP events (tool hook ingestion).
 type Server struct {
-	addr        string
-	logger      *slog.Logger
-	store       *storage.Store
-	eventBus    *EventBus
-	server      *http.Server
-	token       string
-	allowRemote bool
-	sessionMu   sync.Map // tool|session_id -> *sync.Mutex
-	catalogMu   sync.Mutex
-	catalog     map[string][]string // live ACP model ids, keyed by agent
-	ingestKey   func() string       // /api/v1/ingest key; nil reads ingestkey.Load
+	addr           string
+	logger         *slog.Logger
+	store          *storage.Store
+	eventBus       *EventBus
+	server         *http.Server
+	token          string
+	allowRemote    bool
+	sessionMu      sync.Map // tool|session_id -> *sync.Mutex
+	catalogMu      sync.Mutex
+	catalog        map[string][]string // live ACP model ids, keyed by agent
+	ingestKey      func() string       // /api/v1/ingest key; nil reads ingestkey.Load
+	cloudMu        sync.Mutex
+	cloudSetupPath string
+	cloudKey       func() (string, error) // nil calls ingestkey.Ensure
+	funnelOrigin   func() string          // nil runs tailscale funnel status
+	cloudNow       func() time.Time
 }
 
 // New creates an HTTP server bound to addr.
@@ -122,6 +127,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /settings/models", s.loopbackOnly(s.handleSettingsModels))
 	mux.HandleFunc("POST /settings/models", s.loopbackOnly(s.handleListEndpointModels))
 	mux.HandleFunc("POST /settings/models/refresh", s.loopbackOnly(s.handleRefreshAgentModels))
+	mux.HandleFunc("GET /cloud", s.loopbackOnly(s.handleCloudSetup))
+	mux.HandleFunc("POST /cloud", s.loopbackOnly(s.handleCloudChoice))
+	mux.HandleFunc("POST /cloud/origin", s.loopbackOnly(s.handleCloudOrigin))
+	mux.HandleFunc("POST /cloud/wait", s.loopbackOnly(s.handleCloudWaitStart))
+	mux.HandleFunc("POST /cloud/reset", s.loopbackOnly(s.handleCloudReset))
+	mux.HandleFunc("GET /cloud/wait", s.loopbackOnly(s.handleCloudWait))
 	mux.Handle("GET /static/", s.loopbackOnlyHandler(uiAssetsHandler()))
 	mux.HandleFunc("POST /webhook", s.handleWebhook)
 	mux.HandleFunc("POST /webhook/{source}", s.handleWebhook)
