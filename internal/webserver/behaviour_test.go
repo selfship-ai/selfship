@@ -99,13 +99,39 @@ func TestBehaviourPageRendersInsightsWorkflowsAndToggle(t *testing.T) {
 		`data-radar-meta="33% · 150"`,
 		"Ready to advance 33%",
 		"Pivot / next task 20%",
-		"Verify learned behaviour",
-		`hx-post="/behaviour/predict"`,
+		`href="/behaviour/verify"`,
+		`settings-nav-link is-active" href="/behaviour"`,
 		`src="/static/behaviour.js"`,
 		`id="more-workflows" hidden`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("behaviour page missing %q", want)
+		}
+	}
+	for _, absent := range []string{
+		`hx-post="/behaviour/predict"`,
+		"Verify learned behaviour",
+	} {
+		if strings.Contains(body, absent) {
+			t.Errorf("overview page should not include %q", absent)
+		}
+	}
+
+	verifyReq := httptest.NewRequest(http.MethodGet, "/behaviour/verify", nil)
+	verifyReq.RemoteAddr = "127.0.0.1:9"
+	verifyRec := httptest.NewRecorder()
+	h.ServeHTTP(verifyRec, verifyReq)
+	if verifyRec.Code != http.StatusOK {
+		t.Fatalf("GET /behaviour/verify status = %d", verifyRec.Code)
+	}
+	vbody := verifyRec.Body.String()
+	for _, want := range []string{
+		"Verify learned behaviour",
+		`hx-post="/behaviour/predict"`,
+		`settings-nav-link is-active" href="/behaviour/verify"`,
+	} {
+		if !strings.Contains(vbody, want) {
+			t.Errorf("verify page missing %q", want)
 		}
 	}
 

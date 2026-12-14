@@ -9,21 +9,24 @@ import (
 templ behaviourPageView(page behaviourPage) {
 	@shell("Behaviour · Selfship", "behaviour") {
 		<div class="settings-page beh-page">
-			<header class="page-header beh-header">
-				<div>
-					<h1>Behaviour</h1>
-					<p class="page-lead">How and why you steer your coding agents across sessions.</p>
-				</div>
-				<div class="beh-header-actions">
-					if page.HasData {
-						<a href="#beh-verify" class="settings-btn settings-btn--secondary">Verify behaviour</a>
-					}
-					<form method="post" action="/behaviour/analyse" class="beh-header-action">
-						<button class="settings-btn settings-btn--primary" type="submit">Analyse Now</button>
-					</form>
-				</div>
-			</header>
-			<div id="behaviour-status" data-poll?={ page.ProviderConfigured && (page.Running || page.Queued) }>
+			<div class="settings-layout">
+				@behaviourSectionNav(page.View)
+				<div class="settings-main beh-main">
+					<header class="page-header beh-header">
+						<div>
+							<h1>Behaviour</h1>
+							<p class="page-lead">How and why you steer your coding agents across sessions.</p>
+						</div>
+						<div class="beh-header-actions">
+							if page.View != "verify" && page.HasData {
+								<a href="/behaviour/verify" class="settings-btn settings-btn--secondary">Verify behaviour</a>
+							}
+							<form method="post" action="/behaviour/analyse" class="beh-header-action">
+								<button class="settings-btn settings-btn--primary" type="submit">Analyse Now</button>
+							</form>
+						</div>
+					</header>
+					<div id="behaviour-status" data-poll?={ page.ProviderConfigured && (page.Running || page.Queued) }>
 				if !page.ProviderConfigured {
 					<div class="settings-card beh-notice-card">
 						<p class="settings-card-desc">Add a <strong>TypeSafe</strong> or <strong>OpenRouter</strong> API key under <a href="/settings#settings-labels">Settings → Step labels</a> to analyse your decision behaviour.</p>
@@ -41,8 +44,13 @@ templ behaviourPageView(page behaviourPage) {
 				if page.LastResult != "" {
 					<p class="settings-hint beh-last-run">{ page.LastResult }</p>
 				}
-			</div>
-			<div id="behaviour-content">
+					</div>
+					if page.View == "verify" {
+						<div id="behaviour-content">
+							@behaviourVerifySection(page)
+						</div>
+					} else {
+						<div id="behaviour-content">
 				if !page.HasData {
 					if page.ProviderConfigured {
 						<div class="settings-card">
@@ -84,7 +92,6 @@ templ behaviourPageView(page behaviourPage) {
 							</div>
 						</section>
 					}
-					@behaviourVerifySection(page)
 					if len(page.TopWorkflows) > 0 {
 						<section class="settings-section" id="beh-workflows">
 							<div class="beh-section-head">
@@ -153,10 +160,26 @@ templ behaviourPageView(page behaviourPage) {
 						}
 					</section>
 				}
+						</div>
+					}
+					<script src="/static/behaviour.js"></script>
+				</div>
 			</div>
-			<script src="/static/behaviour.js"></script>
 		</div>
 	}
+}
+
+templ behaviourSectionNav(active string) {
+	<nav class="settings-nav" aria-label="Behaviour sections">
+		<p class="settings-nav-heading">Behaviour</p>
+		if active == "verify" {
+			<a class="settings-nav-link" href="/behaviour">Overview</a>
+			<a class="settings-nav-link is-active" href="/behaviour/verify" aria-current="page">Verify</a>
+		} else {
+			<a class="settings-nav-link is-active" href="/behaviour" aria-current="page">Overview</a>
+			<a class="settings-nav-link" href="/behaviour/verify">Verify</a>
+		}
+	</nav>
 }
 
 templ behaviourDistribution(id, title, kind string, rows []behaviour.BarRow) {

@@ -16,6 +16,7 @@ import (
 const initialWorkflowLimit = 6
 
 type behaviourPage struct {
+	View               string
 	ProviderConfigured bool
 	ProviderLabel      string
 	Running            bool
@@ -34,6 +35,14 @@ type behaviourPage struct {
 }
 
 func (s *Server) handleBehaviour(w http.ResponseWriter, r *http.Request) {
+	s.renderBehaviourPage(w, r, "overview")
+}
+
+func (s *Server) handleBehaviourVerify(w http.ResponseWriter, r *http.Request) {
+	s.renderBehaviourPage(w, r, "verify")
+}
+
+func (s *Server) renderBehaviourPage(w http.ResponseWriter, r *http.Request, view string) {
 	if s.store == nil {
 		http.Error(w, "store unavailable", http.StatusServiceUnavailable)
 		return
@@ -43,6 +52,7 @@ func (s *Server) handleBehaviour(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "failed to load behaviour", http.StatusInternalServerError)
 		return
 	}
+	page.View = view
 	page.Started = r.URL.Query().Get("started") == "1"
 	renderPage(w, r, http.StatusOK, behaviourPageView(page))
 }
