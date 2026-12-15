@@ -67,7 +67,11 @@ func TestCloudSnippets(t *testing.T) {
 		"APTSY_INGEST_URL=https://machine.example.ts.net",
 		"APTSY_INGEST_KEY=sship_ingest_test",
 		"managed settings",
+		"/etc/claude-code/managed-settings.json",
 		"selfship-bridge --cloud claude_code",
+		"CLAUDE_CONFIG_DIR",
+		"stdin",
+		"CLAUDE_CODE_ENABLE_TELEMETRY alone does not send them",
 		"CLAUDE_CODE_ENABLE_TELEMETRY=1",
 		"OTEL_EXPORTER_OTLP_ENDPOINT=https://machine.example.ts.net/api/v1/otlp",
 	} {

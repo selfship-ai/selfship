@@ -49,12 +49,13 @@ const cloudHookJSON = `{
   }
 }`
 
-const cloudOneshot = `TRANSCRIPT=$(ls -t /root/.claude/projects/*/*.jsonl | head -1)
+const cloudOneshot = `TRANSCRIPT=$(find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" "$HOME/.claude/projects" /root/.claude/projects -name '*.jsonl' -type f 2>/dev/null | xargs -r ls -t | head -1)
+test -n "$TRANSCRIPT"
 python3 - "$TRANSCRIPT" <<'PY' | /usr/local/bin/selfship-bridge --cloud claude_code
 import json, os, sys
 print(json.dumps({
   "session_id": os.path.splitext(os.path.basename(sys.argv[1]))[0],
-  "cwd": "/workspace",
+  "cwd": os.getcwd(),
   "transcript_path": sys.argv[1],
   "hook_event_name": "Stop",
 }))
@@ -402,17 +403,18 @@ func cloudSelfHostedPrompt(version, origin, key string) string {
 	}
 	var b strings.Builder
 	b.WriteString("Install the Selfship bridge on the Claude Code runner image so sessions post chats to this machine.\n\n")
-	b.WriteString("1. Install the bridge on the image. Go 1.25 or newer is required.\n")
+	b.WriteString("1. Install the bridge on the image, at the path the hook runs. Go 1.25 or newer is required.\n")
 	b.WriteString("   " + install + "\n\n")
-	b.WriteString("2. Set these in the runner environment before a session starts:\n")
+	b.WriteString("2. Set these in the environment Claude Code inherits, before a session starts. A setup script that runs inside the session is too late for the Stop hook. APTSY_INGEST_URL is the origin only, with no path. If it is unset, the bridge posts to https://aptsy.selfship.ai.\n")
 	b.WriteString("   APTSY_INGEST_URL=" + origin + "\n")
 	b.WriteString("   APTSY_INGEST_KEY=" + key + "\n")
-	b.WriteString("   These send Claude Code's OpenTelemetry events (who ran the session, cost, tokens; no prompt or response text):\n")
+	b.WriteString("   These send Claude Code's OpenTelemetry events (who ran the session, cost, tokens; no prompt or response text). CLAUDE_CODE_ENABLE_TELEMETRY alone does not send them; set every line:\n")
 	for _, line := range strings.Split(strings.TrimSuffix(cloudTelemetryEnv(origin, key), "\n"), "\n") {
 		b.WriteString("   " + line + "\n")
 	}
 	b.WriteString("\n")
-	b.WriteString("3. Add a Stop hook where that runner loads Claude Code settings. Use the runner image's managed settings, or the repository's .claude/settings.json for a session that uses one repository. A thread inside a project does not run a repository hook.\n\n")
+	b.WriteString("3. Add this Stop hook where that runner loads Claude Code settings. The command is the bridge itself. Claude Code passes the hook payload on stdin, including transcript_path, and the bridge reads that file. On a self-hosted runner that file is often under $CLAUDE_CONFIG_DIR/projects, not ~/.claude/projects. Leave stdin alone: a wrapper that reads it first, or a script that exits unless some other URL is set, sends nothing.\n")
+	b.WriteString("   Put it in the image's managed settings (/etc/claude-code/managed-settings.json) so every session runs it. A hook in the repository's .claude/settings.json runs for a session that uses that one repository. A thread inside a project does not run a repository hook.\n\n")
 	b.WriteString(cloudHookJSON)
 	b.WriteString("\n")
 	return b.String()

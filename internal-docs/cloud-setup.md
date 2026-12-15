@@ -38,5 +38,5 @@ A local build version such as `0.13.0-g<commit>` still pins `@v0.13.0`. A versio
 
 - Claude Code on the web is the only agent. Cursor Cloud is not in this flow.
 - The Default Anthropic environment has no setup script and no variables. The page says to use an environment that can be edited.
-- A Stop hook in the repository runs for a cloud session that uses one repository. A thread inside a project does not run it. That hook has not been watched firing on its own. The timeout state includes the command that was verified by hand.
+- A Stop hook in the repository runs for a cloud session that uses one repository. A thread inside a project does not run it. On a self-hosted runner, a Stop hook in `/etc/claude-code/managed-settings.json` that runs the bridge directly was watched posting each turn. Claude Code passes `transcript_path` on stdin, and on that runner it was under `$CLAUDE_CONFIG_DIR/projects`, so the self-hosted prompt says to leave stdin to the bridge. The timeout command looks under `$CLAUDE_CONFIG_DIR/projects` before `~/.claude/projects`.
 - The page does not publish Tailscale Funnel and does not send chats to `https://aptsy.selfship.ai`.
