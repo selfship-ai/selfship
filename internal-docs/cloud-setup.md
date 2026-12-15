@@ -14,7 +14,7 @@ Cloud sessions do not hit the local webhook. The bridge on the cloud machine has
 
 - Users: a Cloud item in the sidebar, and a line under Settings → Agent capture. Local agent hooks are unchanged.
 - Systems: `~/.selfship/sship-oss/cloud_setup.json` stores the wizard. Each accepted `POST /api/v1/ingest` updates the last ingest recorded there. The ingest response body is unchanged.
-- Adjacent features: Sessions shows the stored chat. The ingest key is still `selfship ingest-key`. Tailscale Funnel is still `scripts/tailscale-ingest.sh`. The page reads a published Funnel address and does not start Tailscale or publish a route.
+- Adjacent features: Sessions shows the stored chat. The ingest key is still `selfship ingest-key`. Tailscale Funnel is still `scripts/tailscale-ingest.sh`. The page reads a published Funnel address and does not start Tailscale. The daemon adds only the missing `/api/v1/otlp` route at startup (see How to operate).
 
 ## How it works
 
@@ -32,6 +32,7 @@ A local build version such as `0.13.0-g<commit>` still pins `@v0.13.0`. A versio
 - The key comes from `~/.selfship/sship-oss/ingest_key`. The page creates it on first view if it is missing. Rotate it with `selfship ingest-key --rotate`, then open the page again so the snippets show the new key.
 - Save the HTTPS address. A detected Funnel URL is only a suggestion until it is saved.
 - Watch `cloud setup waiting`, `cloud setup captured a session`, and `cloud setup timed out` in the daemon log.
+- At startup, if Tailscale Funnel publishes `/api/v1/ingest` for this daemon but not `/api/v1/otlp`, the daemon publishes `/api/v1/otlp` on the same origin. Funnels set up before telemetry only had the ingest path, so telemetry got a 404. It logs `funnel published the telemetry path`, or `funnel could not publish the telemetry path` with the command to run by hand. It does nothing when Funnel is off or both paths are published.
 - Delete `cloud_setup.json` to drop the saved choice. A file that is not JSON is replaced the next time the page saves.
 
 ## Managed settings precedence

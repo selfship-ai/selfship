@@ -43,8 +43,9 @@ type Server struct {
 	ingestKey      func() string       // /api/v1/ingest key; nil reads ingestkey.Load
 	cloudMu        sync.Mutex
 	cloudSetupPath string
-	cloudKey       func() (string, error) // nil calls ingestkey.Ensure
-	funnelOrigin   func() string          // nil runs tailscale funnel status
+	cloudKey       func() (string, error)                                    // nil calls ingestkey.Ensure
+	funnelOrigin   func() string                                             // nil runs tailscale funnel status
+	tailscale      func(ctx context.Context, args ...string) ([]byte, error) // nil runs the tailscale CLI
 	cloudNow       func() time.Time
 	// telemetryMark is the last session written to the /cloud telemetry
 	// mark, so an export every second does not rewrite the file each time.
@@ -92,6 +93,7 @@ func (s *Server) Run(ctx context.Context) error {
 	s.replaySpool()
 	go s.retryAccepted(ctx)
 	go s.watchHermes(ctx)
+	go s.ensureFunnelOTLP(ctx)
 
 	select {
 	case <-ctx.Done():
