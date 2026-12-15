@@ -60,6 +60,24 @@ func TestCloudSnippets(t *testing.T) {
 	if !strings.Contains(cloudHookJSON, "/usr/local/bin/selfship-bridge --cloud claude_code") {
 		t.Fatal("hook command missing")
 	}
+	var hooks struct {
+		Hooks map[string][]struct {
+			Hooks []struct{ Command string }
+		}
+	}
+	if err := json.Unmarshal([]byte(cloudHookJSON), &hooks); err != nil {
+		t.Fatalf("hook JSON: %v", err)
+	}
+	for _, event := range []string{"Stop", "SessionEnd"} {
+		groups := hooks.Hooks[event]
+		if len(groups) != 1 || len(groups[0].Hooks) != 1 || groups[0].Hooks[0].Command != "/usr/local/bin/selfship-bridge --cloud claude_code" {
+			t.Fatalf("%s hook does not run the bridge: %+v", event, groups)
+		}
+	}
+	var merge map[string]string
+	if err := json.Unmarshal([]byte(cloudMergeJSON), &merge); err != nil || merge["managedSourcesBehavior"] != "merge" {
+		t.Fatalf("merge JSON: %v %v", merge, err)
+	}
 	prompt := cloudSelfHostedPrompt("0.13.0", "https://machine.example.ts.net", "sship_ingest_test")
 	for _, want := range []string{
 		"runner image",
@@ -74,6 +92,9 @@ func TestCloudSnippets(t *testing.T) {
 		"CLAUDE_CODE_ENABLE_TELEMETRY alone does not send them",
 		"CLAUDE_CODE_ENABLE_TELEMETRY=1",
 		"OTEL_EXPORTER_OTLP_ENDPOINT=https://machine.example.ts.net/api/v1/otlp",
+		"SessionEnd",
+		"Organization settings > Claude Code > Managed settings",
+		`"managedSourcesBehavior": "merge"`,
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("prompt missing %q\n%s", want, prompt)

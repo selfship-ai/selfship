@@ -8,7 +8,7 @@ The page shows one step. The person chooses Claude Code, then Anthropic Hosted o
 
 ## Why
 
-Cloud sessions do not hit the local webhook. The bridge on the cloud machine has to be installed, given this machine's address and ingest key, and run as a Stop hook. That used to be a README procedure. The page turns the procedure that was verified against a live Claude Code cloud session into a flow that can be repeated.
+Cloud sessions do not hit the local webhook. The bridge on the cloud machine has to be installed, given this machine's address and ingest key, and run as Stop and SessionEnd hooks. That used to be a README procedure. The page turns the procedure that was verified against a live Claude Code cloud session into a flow that can be repeated.
 
 ## Impact
 
@@ -19,8 +19,8 @@ Cloud sessions do not hit the local webhook. The bridge on the cloud machine has
 ## How it works
 
 1. `GET /cloud` renders the current step (`internal/webserver/cloud_page.go`, `cloud.templ`). It is loopback-only, like the rest of the UI. The step is stored on `cloud_setup.json` as `step`.
-2. Anthropic Hosted is three copy steps after the address: a setup script that runs `go install` of `selfship-bridge` pinned to this build's `MAJOR.MINOR.PATCH`, the `APTSY_INGEST_URL` and `APTSY_INGEST_KEY` variables with Claude Code's OpenTelemetry exporter variables (see `cloud-telemetry.md`), and a Stop hook for the repository's `.claude/settings.json`. The script only installs the binary. The variables are set on the Claude environment, because the setup script runs before those variables exist.
-3. Self Hosted is one prompt, on its own step, for the person who runs the runners. The page does not change that infrastructure.
+2. Anthropic Hosted is three copy steps after the address: a setup script that runs `go install` of `selfship-bridge` pinned to this build's `MAJOR.MINOR.PATCH`, the `APTSY_INGEST_URL` and `APTSY_INGEST_KEY` variables with Claude Code's OpenTelemetry exporter variables (see `cloud-telemetry.md`), and Stop and SessionEnd hooks for the repository's `.claude/settings.json`. The script only installs the binary. The variables are set on the Claude environment, because the setup script runs before those variables exist.
+3. Self Hosted is one prompt, on its own step, for the person who runs the runners. The page does not change that infrastructure. The prompt puts both hooks in the runner's `/etc/claude-code/managed-settings.json`, and has the organization add `"managedSourcesBehavior": "merge"` to its claude.ai managed settings (see Managed settings precedence).
 4. `POST /cloud/wait` records the time. `handleCloudIngest` then records each accepted post. A match is a `claude_code` post at or after that time. A post from before the press, or from another tool, does not count.
 5. `GET /cloud/wait` is the poll fragment. It does not look up Tailscale. A direct visit redirects to `/cloud`.
 
@@ -34,9 +34,23 @@ A local build version such as `0.13.0-g<commit>` still pins `@v0.13.0`. A versio
 - Watch `cloud setup waiting`, `cloud setup captured a session`, and `cloud setup timed out` in the daemon log.
 - Delete `cloud_setup.json` to drop the saved choice. A file that is not JSON is replaced the next time the page saves.
 
+## Managed settings precedence
+
+Claude Code reads one managed settings source by default (`managedSourcesBehavior: "first-wins"`): the claude.ai organization's managed settings, then MDM, then `/etc/claude-code/managed-settings.json`. The first that sets any policy key wins and the rest are ignored. So when the organization sets anything under claude.ai > Organization settings > Claude Code > Managed settings, a runner's file is skipped, its bridge hooks never run, and nothing reports an error.
+
+The fix is `{"managedSourcesBehavior": "merge"}` in the organization's managed settings. It must be in the highest-ranked source, and it needs Claude Code 2.1.242 or newer. Hook lists then combine across sources, so the runner's file applies and the hooks stay on the runner image rather than reaching every member's machine.
+
+Seen on a self-hosted runner on 2026-12-15. Before the change, every `stop_hook_summary` in the transcript had `hookCount: 1`, only the repository hook. The debug log never ran the bridge and warned that `managed-settings.json` keys were "not applied". The spool did not exist, and the bridge spools on every failed post, so the bridge never started. After the change, a new session showed `hookCount: 2`, logged `Hooks: Stop [/usr/local/bin/selfship-bridge --cloud claude_code] finished with status 0`, and the session arrived without a manual replay.
+
+To check a runner, look for `selfship-bridge` in the `Hooks: Stop` lines of `$CLAUDE_CONFIG_DIR/claude-code-debug.txt`. `/status` in an interactive session also lists which managed sources were used and which were skipped.
+
+## Stop and SessionEnd
+
+Stop runs after each turn. SessionEnd runs when the session ends, so a last turn that was interrupted before Stop still posts. Both run the same bridge command. The daemon upserts by session id, so the second post updates the same row. Claude Code gives all SessionEnd hooks a shared budget of about 1.5 seconds; the bridge took about 1.1 seconds on the runner above. If SessionEnd runs out of time, the post fails and the bridge spools it, and the Stop posts before it still stand.
+
 ## Limits and follow-ups
 
 - Claude Code on the web is the only agent. Cursor Cloud is not in this flow.
 - The Default Anthropic environment has no setup script and no variables. The page says to use an environment that can be edited.
-- A Stop hook in the repository runs for a cloud session that uses one repository. A thread inside a project does not run it. On one self-hosted runner, a Stop hook in `/etc/claude-code/managed-settings.json` that runs the bridge directly posted the full transcript at the end of two turns. It did not post on two earlier turns of the same session, and why is not known. A second hook on that session read stdin with `tee` before running the bridge, and its bridge got an empty payload and sent nothing, so the self-hosted prompt says to leave stdin to the bridge. Claude Code passes `transcript_path` on stdin, and on that runner it was under `$CLAUDE_CONFIG_DIR/projects`. The timeout command looks under `$CLAUDE_CONFIG_DIR/projects` before `~/.claude/projects`.
+- A Stop hook in the repository runs for a cloud session that uses one repository. A thread inside a project does not run it. On one self-hosted runner, a Stop hook in `/etc/claude-code/managed-settings.json` that runs the bridge directly posted the full transcript at the end of two turns. It did not post on two earlier turns of the same session. Organization managed settings taking precedence over the file is the likely cause (see Managed settings precedence). A second hook on that session read stdin with `tee` before running the bridge, and its bridge got an empty payload and sent nothing, so the self-hosted prompt says to leave stdin to the bridge. Claude Code passes `transcript_path` on stdin, and on that runner it was under `$CLAUDE_CONFIG_DIR/projects`. The timeout command looks under `$CLAUDE_CONFIG_DIR/projects` before `~/.claude/projects`.
 - The page does not publish Tailscale Funnel and does not send chats to `https://aptsy.selfship.ai`.

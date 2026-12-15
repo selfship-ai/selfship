@@ -64,7 +64,8 @@ The local UI at `http://127.0.0.1:45117/cloud` walks through this one step at a 
 
 1. On this machine, run `selfship ingest-key`. It prints a key and saves it in `~/.selfship/sship-oss/ingest_key`. The endpoint is off until a key exists. `selfship ingest-key --rotate` replaces it.
 2. Give the cloud machine an HTTPS address that reaches `127.0.0.1:45117`, for example with a tunnel. [Tailscale](#tailscale) below does this with one script.
-3. On the cloud machine, install `selfship-bridge` and set the agent's hook command to `selfship-bridge --cloud claude_code` (or the agent's tool name), with `APTSY_INGEST_URL=https://<that address>` and `APTSY_INGEST_KEY=<the key>`.
+3. On the cloud machine, install `selfship-bridge` and set the agent's Stop and SessionEnd hook command to `selfship-bridge --cloud claude_code` (or the agent's tool name), with `APTSY_INGEST_URL=https://<that address>` and `APTSY_INGEST_KEY=<the key>`.
+4. On a self-hosted Claude Code runner, if the hooks are in `/etc/claude-code/managed-settings.json` and your claude.ai organization also sets managed settings (Organization settings > Claude Code > Managed settings), add `"managedSourcesBehavior": "merge"` to the organization's managed settings. Without it Claude Code uses only the organization's settings, skips the runner's file, and the bridge never runs.
 
 The key is the only check on `/api/v1/ingest` and `/api/v1/otlp`. Anyone who has it can add chats here. A tunnel makes every request look like it came from this machine, so a tunnel that forwards every path also exposes the local UI (your chats and settings). Forward only `/api/v1/ingest` and `/api/v1/otlp`. If this machine is offline, the bridge saves the hook on the cloud machine and that chat arrives only if the bridge runs there again. `selfship sync --rebuild` keeps these chats as they are.
 

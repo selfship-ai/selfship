@@ -23,7 +23,7 @@ templ cloudPageView(page cloudPage) {
 					case cloudStepEnv:
 						@cloudInstruction("cloud-env", "Environment variables", "Save these on the environment, then start a new session. A session already running keeps the values it read at startup. The key is one line. The CLAUDE_CODE_ENABLE_TELEMETRY and OTEL lines send who ran each session, its cost and tokens. Prompts and responses are not sent.", page.EnvBlock, page.CanCopyEnv)
 					case cloudStepHook:
-						@cloudInstruction("cloud-hook", "Stop hook", "Add this to the repository's .claude/settings.json. It runs for a cloud session that uses one repository. A thread inside a project does not run it.", page.Hook, true)
+						@cloudInstruction("cloud-hook", "Stop and SessionEnd hooks", "Add this to the repository's .claude/settings.json. Stop posts the chat after each turn, and SessionEnd posts it again when the session ends. They run for a cloud session that uses one repository. A thread inside a project does not run them.", page.Hook, true)
 					case cloudStepPrompt:
 						@cloudInstruction("cloud-prompt", "Prompt for the runner owner", "Give this to the person who runs your self-hosted runners. This page cannot change that infrastructure.", page.Prompt, page.CanCopyPrompt)
 					case cloudStepCheck:

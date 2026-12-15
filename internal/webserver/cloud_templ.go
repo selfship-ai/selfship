@@ -86,7 +86,7 @@ func cloudPageView(page cloudPage) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			case cloudStepHook:
-				templ_7745c5c3_Err = cloudInstruction("cloud-hook", "Stop hook", "Add this to the repository's .claude/settings.json. It runs for a cloud session that uses one repository. A thread inside a project does not run it.", page.Hook, true).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = cloudInstruction("cloud-hook", "Stop and SessionEnd hooks", "Add this to the repository's .claude/settings.json. Stop posts the chat after each turn, and SessionEnd posts it again when the session ends. They run for a cloud session that uses one repository. A thread inside a project does not run them.", page.Hook, true).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

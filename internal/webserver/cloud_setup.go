@@ -34,6 +34,9 @@ const (
 	cloudStepCheck   = "check"
 )
 
+// cloudHookJSON runs the bridge on Stop, after each turn, and on SessionEnd,
+// so a session that ends before its last turn finishes still posts. The
+// daemon upserts by session id, so the second post updates the same row.
 const cloudHookJSON = `{
   "hooks": {
     "Stop": [
@@ -45,8 +48,25 @@ const cloudHookJSON = `{
           }
         ]
       }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/selfship-bridge --cloud claude_code"
+          }
+        ]
+      }
     ]
   }
+}`
+
+// cloudMergeJSON goes in the claude.ai organization's managed settings. By
+// default Claude Code reads one managed source, and the organization's wins
+// over the runner's file; merge applies the file's hooks as well.
+const cloudMergeJSON = `{
+  "managedSourcesBehavior": "merge"
 }`
 
 const cloudOneshot = `TRANSCRIPT=$(find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" "$HOME/.claude/projects" /root/.claude/projects -name '*.jsonl' -type f 2>/dev/null | xargs -r ls -t | head -1)
@@ -405,7 +425,7 @@ func cloudSelfHostedPrompt(version, origin, key string) string {
 	b.WriteString("Install the Selfship bridge on the Claude Code runner image so sessions post chats to this machine.\n\n")
 	b.WriteString("1. Install the bridge on the image, at the path the hook runs. Go 1.25 or newer is required.\n")
 	b.WriteString("   " + install + "\n\n")
-	b.WriteString("2. Set these in the environment Claude Code inherits, before a session starts, so the Stop hook sees them. APTSY_INGEST_URL is the origin only, with no path. If it is unset, the bridge posts to https://aptsy.selfship.ai.\n")
+	b.WriteString("2. Set these in the environment Claude Code inherits, before a session starts, so the hooks see them. APTSY_INGEST_URL is the origin only, with no path. If it is unset, the bridge posts to https://aptsy.selfship.ai.\n")
 	b.WriteString("   APTSY_INGEST_URL=" + origin + "\n")
 	b.WriteString("   APTSY_INGEST_KEY=" + key + "\n")
 	b.WriteString("   These send Claude Code's OpenTelemetry events (who ran the session, cost, tokens; no prompt or response text). CLAUDE_CODE_ENABLE_TELEMETRY alone does not send them; set every line:\n")
@@ -413,10 +433,14 @@ func cloudSelfHostedPrompt(version, origin, key string) string {
 		b.WriteString("   " + line + "\n")
 	}
 	b.WriteString("\n")
-	b.WriteString("3. Add this Stop hook where that runner loads Claude Code settings. The command is the bridge itself. Claude Code passes the hook payload on stdin, including transcript_path, and the bridge reads that file. On a self-hosted runner that file can be under $CLAUDE_CONFIG_DIR/projects instead of ~/.claude/projects. Leave stdin alone: a wrapper that reads it first, or a script that exits unless some other URL is set, sends nothing.\n")
-	b.WriteString("   Put it in the image's managed settings (/etc/claude-code/managed-settings.json on Linux) so every session runs it. A hook in the repository's .claude/settings.json runs for a session that uses that one repository. A thread inside a project does not run a repository hook.\n\n")
+	b.WriteString("3. Add these Stop and SessionEnd hooks where that runner loads Claude Code settings. Stop posts the chat after each turn. SessionEnd posts it again when the session ends, so a last turn that was interrupted is not lost. The command is the bridge itself. Claude Code passes the hook payload on stdin, including transcript_path, and the bridge reads that file. On a self-hosted runner that file can be under $CLAUDE_CONFIG_DIR/projects instead of ~/.claude/projects. Leave stdin alone: a wrapper that reads it first, or a script that exits unless some other URL is set, sends nothing.\n")
+	b.WriteString("   Put them in the image's managed settings (/etc/claude-code/managed-settings.json on Linux) so every session runs them. A hook in the repository's .claude/settings.json runs for a session that uses that one repository. A thread inside a project does not run a repository hook.\n\n")
 	b.WriteString(cloudHookJSON)
-	b.WriteString("\n")
+	b.WriteString("\n\n")
+	b.WriteString("4. If your claude.ai organization sets managed settings (claude.ai > Organization settings > Claude Code > Managed settings), Claude Code uses those and ignores /etc/claude-code/managed-settings.json, so these hooks never run and nothing reports an error. Add this key to the organization's managed settings so both sources apply. It needs Claude Code 2.1.242 or newer.\n\n")
+	b.WriteString(cloudMergeJSON)
+	b.WriteString("\n\n")
+	b.WriteString("   To check, start a new session and look for selfship-bridge in the Stop hook lines of $CLAUDE_CONFIG_DIR/claude-code-debug.txt.\n")
 	return b.String()
 }
 
