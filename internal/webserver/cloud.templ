@@ -21,7 +21,7 @@ templ cloudPageView(page cloudPage) {
 					case cloudStepScript:
 						@cloudInstruction("cloud-script", "Setup script", "Paste this into the environment's setup script. Use an environment you can edit. The Default environment has no setup script and no variables. Set network access to Full, or Limited with *.ts.net allowed and package managers left on. The script only installs the bridge. Go 1.25 or newer is required, and the cloud VM already has Go.", page.Script, true)
 					case cloudStepEnv:
-						@cloudInstruction("cloud-env", "Environment variables", "Save these on the environment, then start a new session. A session already running keeps the values it read at startup. The key is one line.", page.EnvBlock, page.CanCopyEnv)
+						@cloudInstruction("cloud-env", "Environment variables", "Save these on the environment, then start a new session. A session already running keeps the values it read at startup. The key is one line. The CLAUDE_CODE_ENABLE_TELEMETRY and OTEL lines send who ran each session, its cost and tokens. Prompts and responses are not sent.", page.EnvBlock, page.CanCopyEnv)
 					case cloudStepHook:
 						@cloudInstruction("cloud-hook", "Stop hook", "Add this to the repository's .claude/settings.json. It runs for a cloud session that uses one repository. A thread inside a project does not run it.", page.Hook, true)
 					case cloudStepPrompt:
@@ -181,6 +181,11 @@ templ cloudWaitBody(page cloudPage) {
 			}
 			if page.SessionHref != "" {
 				<p><a href={ templ.URL(page.SessionHref) }>Open the session</a></p>
+			}
+			if page.TelemetryAt != "" {
+				<p class="settings-card-desc">Telemetry last arrived { page.TelemetryAt }.</p>
+			} else {
+				<p class="settings-card-desc">No telemetry has arrived. Who ran each session, its cost and tokens need the CLAUDE_CODE_ENABLE_TELEMETRY and OTEL lines.</p>
 			}
 			<form method="post" action="/cloud/reset">
 				<button class="btn btn-sm btn-ghost" type="submit">Set up again</button>

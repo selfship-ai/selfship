@@ -40,8 +40,22 @@ func TestCloudReleaseTag(t *testing.T) {
 
 func TestCloudSnippets(t *testing.T) {
 	env := cloudEnvBlock("https://machine.example.ts.net", "sship_ingest_test")
-	if !strings.Contains(env, "APTSY_INGEST_URL=https://machine.example.ts.net") || !strings.Contains(env, "APTSY_INGEST_KEY=sship_ingest_test") {
-		t.Fatalf("env = %s", env)
+	for _, want := range []string{
+		"APTSY_INGEST_URL=https://machine.example.ts.net",
+		"APTSY_INGEST_KEY=sship_ingest_test",
+		"CLAUDE_CODE_ENABLE_TELEMETRY=1",
+		"OTEL_LOGS_EXPORTER=otlp",
+		"OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf",
+		"OTEL_EXPORTER_OTLP_ENDPOINT=https://machine.example.ts.net/api/v1/otlp",
+		"OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer sship_ingest_test",
+	} {
+		if !strings.Contains(env, want) {
+			t.Fatalf("env missing %q\n%s", want, env)
+		}
+	}
+	// Prompt and response text stay off: the bridge sends the transcript.
+	if strings.Contains(env, "OTEL_LOG_USER_PROMPTS") || strings.Contains(env, "OTEL_METRICS_EXPORTER") {
+		t.Fatalf("env turns on more than logs:\n%s", env)
 	}
 	if !strings.Contains(cloudHookJSON, "/usr/local/bin/selfship-bridge --cloud claude_code") {
 		t.Fatal("hook command missing")
@@ -54,6 +68,8 @@ func TestCloudSnippets(t *testing.T) {
 		"APTSY_INGEST_KEY=sship_ingest_test",
 		"managed settings",
 		"selfship-bridge --cloud claude_code",
+		"CLAUDE_CODE_ENABLE_TELEMETRY=1",
+		"OTEL_EXPORTER_OTLP_ENDPOINT=https://machine.example.ts.net/api/v1/otlp",
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("prompt missing %q\n%s", want, prompt)

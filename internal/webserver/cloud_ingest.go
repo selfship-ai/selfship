@@ -54,14 +54,7 @@ func (s *Server) loadIngestKey() string {
 // internet. The bearer ingest key is the only gate, and with no key saved
 // the route is off.
 func (s *Server) handleCloudIngest(w http.ResponseWriter, r *http.Request) {
-	key := s.loadIngestKey()
-	if key == "" {
-		http.Error(w, "cloud ingest is off: run selfship ingest-key", http.StatusForbidden)
-		return
-	}
-	got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || subtle.ConstantTimeCompare([]byte(strings.TrimSpace(got)), []byte(key)) != 1 {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	if !s.checkIngestKey(w, r) {
 		return
 	}
 	if s.store == nil {
@@ -167,6 +160,24 @@ func (s *Server) handleCloudIngest(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"accepted": true, "messages": inserted})
+}
+
+// checkIngestKey answers 403 when no ingest key is saved and 401 when the
+// request's bearer token is not that key. It reports whether to go on. The
+// cloud routes are reachable from the internet through a tunnel, so this is
+// their only gate.
+func (s *Server) checkIngestKey(w http.ResponseWriter, r *http.Request) bool {
+	key := s.loadIngestKey()
+	if key == "" {
+		http.Error(w, "cloud ingest is off: run selfship ingest-key", http.StatusForbidden)
+		return false
+	}
+	got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || subtle.ConstantTimeCompare([]byte(strings.TrimSpace(got)), []byte(key)) != 1 {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return false
+	}
+	return true
 }
 
 // validateCloudBody returns why a body cannot be stored, or "".

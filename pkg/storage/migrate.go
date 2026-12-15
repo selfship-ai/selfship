@@ -586,6 +586,66 @@ ALTER TABLE autoalign_turns_v2 RENAME TO autoalign_turns;
 CREATE INDEX IF NOT EXISTS idx_autoalign_turns_cycle_session ON autoalign_turns(cycle_id, tool, session_id, turn_idx);
 CREATE INDEX IF NOT EXISTS idx_autoalign_turns_cycle_status ON autoalign_turns(cycle_id, status, updated_at DESC);
 `},
+	{20, "session_telemetry", `
+ALTER TABLE sessions ADD COLUMN remote_session_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE sessions ADD COLUMN account_uuid TEXT NOT NULL DEFAULT '';
+ALTER TABLE sessions ADD COLUMN user_email TEXT NOT NULL DEFAULT '';
+ALTER TABLE sessions ADD COLUMN org_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE sessions ADD COLUMN entrypoint TEXT NOT NULL DEFAULT '';
+ALTER TABLE sessions ADD COLUMN terminal_type TEXT NOT NULL DEFAULT '';
+ALTER TABLE sessions ADD COLUMN api_provider TEXT NOT NULL DEFAULT '';
+ALTER TABLE sessions ADD COLUMN plan TEXT NOT NULL DEFAULT '';
+ALTER TABLE sessions ADD COLUMN seat_type TEXT NOT NULL DEFAULT '';
+ALTER TABLE sessions ADD COLUMN cost_usd_micros INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sessions ADD COLUMN input_tokens INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sessions ADD COLUMN output_tokens INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sessions ADD COLUMN cache_read_tokens INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sessions ADD COLUMN cache_creation_tokens INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sessions ADD COLUMN api_requests INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sessions ADD COLUMN api_errors INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sessions ADD COLUMN tool_rejections INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sessions ADD COLUMN telemetry_last_seen_at TEXT NOT NULL DEFAULT '';
+
+-- Telemetry for a session that has no sessions row yet. UpsertSession moves
+-- it onto the row when the hook or bridge stores the session.
+CREATE TABLE IF NOT EXISTS session_telemetry_pending (
+    tool TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    account_id TEXT NOT NULL DEFAULT '',
+    remote_session_id TEXT NOT NULL DEFAULT '',
+    account_uuid TEXT NOT NULL DEFAULT '',
+    user_email TEXT NOT NULL DEFAULT '',
+    org_id TEXT NOT NULL DEFAULT '',
+    entrypoint TEXT NOT NULL DEFAULT '',
+    terminal_type TEXT NOT NULL DEFAULT '',
+    api_provider TEXT NOT NULL DEFAULT '',
+    plan TEXT NOT NULL DEFAULT '',
+    seat_type TEXT NOT NULL DEFAULT '',
+    cost_usd_micros INTEGER NOT NULL DEFAULT 0,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_creation_tokens INTEGER NOT NULL DEFAULT 0,
+    api_requests INTEGER NOT NULL DEFAULT 0,
+    api_errors INTEGER NOT NULL DEFAULT 0,
+    tool_rejections INTEGER NOT NULL DEFAULT 0,
+    telemetry_last_seen_at TEXT NOT NULL DEFAULT '',
+    received_at TEXT NOT NULL,
+    PRIMARY KEY (tool, session_id)
+);
+CREATE INDEX IF NOT EXISTS idx_session_telemetry_pending_received ON session_telemetry_pending(received_at);
+
+-- Counted telemetry events, so a retried export is not counted twice.
+-- Written, never read for display.
+CREATE TABLE IF NOT EXISTS telemetry_seen (
+    tool TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    dedupe_key TEXT NOT NULL,
+    seen_at TEXT NOT NULL,
+    PRIMARY KEY (tool, session_id, dedupe_key)
+);
+CREATE INDEX IF NOT EXISTS idx_telemetry_seen_at ON telemetry_seen(seen_at);
+`},
 }
 
 func (s *Store) migrate() error {
@@ -633,7 +693,15 @@ func (s *Store) migrate() error {
 	if err := s.ensureLegacyCaptureColumns(); err != nil {
 		return err
 	}
-	return s.backfillLegacyMessages()
+	if err := s.backfillLegacyMessages(); err != nil {
+		return err
+	}
+	var pending int
+	if err := s.db.QueryRow(`SELECT COUNT(1) FROM sqlite_master WHERE type = 'table' AND name = 'session_telemetry_pending'`).Scan(&pending); err != nil {
+		return fmt.Errorf("storage: check telemetry tables: %w", err)
+	}
+	s.telemetryReady = pending > 0
+	return nil
 }
 
 // ensureLegacyCaptureColumns upgrades older capture-only DBs that were created

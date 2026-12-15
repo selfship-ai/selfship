@@ -41,6 +41,28 @@ templ sessionView(page sessionPage) {
 							<dd>#{ page.PRNumber }</dd>
 						</div>
 					}
+					if page.RunBy != "" {
+						<div class="session-fact">
+							<dt>Run by</dt>
+							<dd>{ page.RunBy }</dd>
+						</div>
+					}
+					if page.Entrypoint != "" {
+						<div class="session-fact">
+							<dt>Started from</dt>
+							<dd>{ page.Entrypoint }</dd>
+						</div>
+					}
+					if page.Cost != "" {
+						<div class="session-fact">
+							<dt>Cost</dt>
+							<dd>{ page.Cost }</dd>
+						</div>
+						<div class="session-fact session-fact--wide">
+							<dt>Tokens</dt>
+							<dd>{ page.Tokens }</dd>
+						</div>
+					}
 					if page.When != "" {
 						<div class="session-fact">
 							<dt>Updated</dt>
