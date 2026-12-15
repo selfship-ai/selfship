@@ -324,6 +324,52 @@ nav[aria-label="Agent"] a.on,
 .session-link:hover {
   text-decoration: underline;
 }
+/* The whole row opens the session: the title link covers the row. */
+.sessions-table tr.session {
+  position: relative;
+  cursor: pointer;
+}
+.sessions-table tr.session .session-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.sessions-table tr.session:hover > td {
+  background: color-mix(in oklab, var(--color-base-content) 6%, transparent);
+}
+.sessions-table tr.session:hover .session-link {
+  text-decoration: underline;
+}
+.session-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.cloud-badge {
+  display: inline-flex;
+  color: var(--color-info);
+}
+.cloud-badge svg {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.session-cloud-label {
+  font-size: 0.75rem;
+  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+}
+.session-user {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-user-none {
+  color: color-mix(in oklab, var(--color-base-content) 35%, transparent);
+}
 .session-meta {
   margin-top: 0.125rem;
   font-size: 0.6875rem;
@@ -395,6 +441,39 @@ nav[aria-label="Agent"] a.on,
 }
 .session-fact--wide {
   flex: 1 1 100%;
+}
+.session-group {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-base-300);
+}
+.session-group-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+}
+.session-group-note {
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: color-mix(in oklab, var(--color-base-content) 45%, transparent);
+}
+.session-group-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.75rem 1.25rem;
+  margin: 0;
+}
+.session-fact-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8125rem !important;
+  word-break: break-all;
 }
 @media (min-width: 640px) {
   .session-fact--wide {

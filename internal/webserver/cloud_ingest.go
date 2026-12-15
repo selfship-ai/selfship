@@ -139,6 +139,9 @@ func (s *Server) handleCloudIngest(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "storage error", http.StatusInternalServerError)
 		return
 	}
+	if err := s.store.MarkSessionCloud(rowid); err != nil {
+		s.logger.Warn("cloud ingest: mark cloud", "error", err)
+	}
 	if err := s.store.UpdateSessionSync(rowid); err != nil {
 		s.logger.Warn("cloud ingest: session sync time", "error", err)
 	}

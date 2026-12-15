@@ -156,6 +156,7 @@ templ sessionsView(page sessionsPage) {
 						<tr>
 							<th>When</th>
 							<th>Agent</th>
+							<th>User</th>
 							<th>Session</th>
 						</tr>
 					</thead>
@@ -163,7 +164,21 @@ templ sessionsView(page sessionsPage) {
 						for _, row := range page.Rows {
 							<tr class="session">
 								<td class="whitespace-nowrap">{ row.When }</td>
-								<td class="whitespace-nowrap">{ row.Tool }</td>
+								<td class="whitespace-nowrap">
+									<span class="session-agent">
+										{ row.Tool }
+										if row.Cloud {
+											@cloudIcon()
+										}
+									</span>
+								</td>
+								<td class="session-user">
+									if row.User != "" {
+										<span title={ row.User }>{ row.User }</span>
+									} else {
+										<span class="session-user-none">—</span>
+									}
+								</td>
 								<td>
 									<a class="session-link" href={ sessionHref(row.ID) }>{ row.Title }</a>
 									if row.Meta != "" {
@@ -180,4 +195,11 @@ templ sessionsView(page sessionsPage) {
 			</div>
 		}
 	}
+}
+
+// cloudIcon marks a session that ran on another machine.
+templ cloudIcon() {
+	<span class="cloud-badge" title="Cloud session" aria-label="Cloud session" role="img">
+		<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 12.5h7a3 3 0 0 0 .4-5.97A4 4 0 0 0 4.2 6.6 3 3 0 0 0 4.5 12.5z"></path></svg>
+	</span>
 }

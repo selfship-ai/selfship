@@ -560,6 +560,32 @@ func (s *Store) UpdateSessionSync(rowid int64) error {
 	return err
 }
 
+// SessionOriginCloud marks a session posted from another machine.
+const SessionOriginCloud = "cloud"
+
+// MarkSessionCloud records that a session came in through cloud ingest.
+func (s *Store) MarkSessionCloud(rowid int64) error {
+	_, err := s.db.Exec(`UPDATE sessions SET origin = ? WHERE id = ?`, SessionOriginCloud, rowid)
+	if err != nil {
+		return fmt.Errorf("storage: mark session cloud: %w", err)
+	}
+	return nil
+}
+
+// IsSessionCloud reports whether a session was posted from another machine.
+func (s *Store) IsSessionCloud(rowid int64) (bool, error) {
+	var cloud bool
+	err := s.db.QueryRow(`SELECT origin = ? OR remote_session_id <> '' FROM sessions WHERE id = ?`,
+		SessionOriginCloud, rowid).Scan(&cloud)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("storage: session origin: %w", err)
+	}
+	return cloud, nil
+}
+
 // UpdateExtractionStatus sets sessions.extraction_status.
 func (s *Store) UpdateExtractionStatus(rowid int64, status string) error {
 	_, err := s.db.Exec(`UPDATE sessions SET extraction_status = ? WHERE id = ?`, status, rowid)

@@ -8,6 +8,10 @@ import (
 type SessionSummary struct {
 	Session
 	Title string
+	// Email is who ran the session, from OpenTelemetry.
+	Email string
+	// Cloud is true for a session posted from another machine.
+	Cloud bool
 }
 
 // ListSessionSummaries returns sessions newest-first, with the first spoken
@@ -30,7 +34,8 @@ func (s *Store) ListSessionSummaries(limit, offset int, tool string) ([]SessionS
 				SELECT m.text FROM messages m
 				WHERE m.session_rowid = sessions.id AND m.kind = ? AND TRIM(m.text) != ''
 				ORDER BY m.seq ASC, m.id ASC LIMIT 1
-			), '')
+			), ''),
+			user_email, (origin = 'cloud' OR remote_session_id <> '')
 		FROM sessions
 		WHERE (? = '' OR tool = ?)
 		ORDER BY COALESCE(NULLIF(last_updated_at, ''), ingested_at) DESC, id DESC
@@ -49,7 +54,7 @@ func (s *Store) ListSessionSummaries(limit, offset int, tool string) ([]SessionS
 			&sum.Model, &sum.Status, &sum.ExtractionStatus, &sum.HumanID, &sum.HookEvent,
 			&sum.GenerationID, &sum.CommitSHA, &sum.PRNumber, &sum.Branch, &sum.PhaseHint,
 			&sum.CreatedAt, &sum.LastUpdatedAt, &sum.IngestedAt, &sum.LastSyncedAt, &sum.RawMetadata,
-			&sum.Title,
+			&sum.Title, &sum.Email, &sum.Cloud,
 		); err != nil {
 			return nil, err
 		}

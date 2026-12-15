@@ -646,6 +646,12 @@ CREATE TABLE IF NOT EXISTS telemetry_seen (
 );
 CREATE INDEX IF NOT EXISTS idx_telemetry_seen_at ON telemetry_seen(seen_at);
 `},
+	{21, "session_origin", `
+-- cloud: posted to /api/v1/ingest from another machine. Empty: captured here.
+ALTER TABLE sessions ADD COLUMN origin TEXT NOT NULL DEFAULT '';
+-- Only a Claude Code cloud session has a remote session id.
+UPDATE sessions SET origin = 'cloud' WHERE remote_session_id <> '';
+`},
 }
 
 func (s *Store) migrate() error {

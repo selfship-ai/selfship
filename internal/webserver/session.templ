@@ -14,7 +14,13 @@ templ sessionView(page sessionPage) {
 					if page.Tool != "" {
 						<div class="session-fact">
 							<dt>Agent</dt>
-							<dd>{ page.Tool }</dd>
+							<dd class="session-agent">
+								{ page.Tool }
+								if page.Cloud {
+									@cloudIcon()
+									<span class="session-cloud-label">Cloud</span>
+								}
+							</dd>
 						</div>
 					}
 					if page.Workspace != "" {
@@ -58,10 +64,6 @@ templ sessionView(page sessionPage) {
 							<dt>Cost</dt>
 							<dd>{ page.Cost }</dd>
 						</div>
-						<div class="session-fact session-fact--wide">
-							<dt>Tokens</dt>
-							<dd>{ page.Tokens }</dd>
-						</div>
 					}
 					if page.When != "" {
 						<div class="session-fact">
@@ -70,6 +72,12 @@ templ sessionView(page sessionPage) {
 						</div>
 					}
 				</dl>
+				if len(page.Account) > 0 {
+					@factGroup("Account", page.Account, "")
+				}
+				if len(page.Usage) > 0 {
+					@factGroup("Usage", page.Usage, page.TelemetrySeen)
+				}
 			</header>
 			<section class="chat-thread" id="session" aria-label="Conversation">
 				if len(page.Turns) == 0 {
@@ -185,4 +193,28 @@ templ extraBlockSingle(extra extraView) {
 			}
 		</details>
 	}
+}
+
+// factGroup is a titled block of facts from OpenTelemetry.
+templ factGroup(title string, facts []factView, seen string) {
+	<section class="session-group" aria-label={ title }>
+		<h2 class="session-group-title">
+			{ title }
+			if seen != "" {
+				<span class="session-group-note">telemetry { seen }</span>
+			}
+		</h2>
+		<dl class="session-group-facts">
+			for _, f := range facts {
+				<div class="session-fact">
+					<dt>{ f.Label }</dt>
+					if f.Mono {
+						<dd class="session-fact-mono">{ f.Value }</dd>
+					} else {
+						<dd>{ f.Value }</dd>
+					}
+				</div>
+			}
+		</dl>
+	</section>
 }

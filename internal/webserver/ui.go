@@ -93,6 +93,8 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 			Tool:  toolName(sum.Tool),
 			Title: title,
 			Meta:  listMeta(sum.Session),
+			User:  sum.Email,
+			Cloud: sum.Cloud,
 		})
 	}
 	renderPage(w, r, http.StatusOK, sessionsView(page))
@@ -186,6 +188,11 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 		Turns:     groupTurns(msgs),
 		RunBy:     sess.HumanID,
 	}
+	cloud, err := s.store.IsSessionCloud(sess.ID)
+	if err != nil {
+		s.logger.Warn("session origin", "error", err)
+	}
+	page.Cloud = cloud
 	tel, err := s.store.GetSessionTelemetry(sess.ID)
 	if err != nil {
 		s.logger.Warn("session telemetry", "error", err)
@@ -217,6 +224,8 @@ type sessionRow struct {
 	Tool  string `json:"tool"`
 	Title string `json:"title"`
 	Meta  string `json:"meta"`
+	User  string `json:"user"`
+	Cloud bool   `json:"cloud"`
 }
 
 type sessionPage struct {
@@ -228,11 +237,26 @@ type sessionPage struct {
 	PRNumber  string     `json:"prNumber"`
 	When      string     `json:"when"`
 	Turns     []turnView `json:"turns"`
+	Cloud     bool       `json:"cloud"`
 	// From OpenTelemetry, when the agent sent it.
-	RunBy      string `json:"runBy"`
-	Entrypoint string `json:"entrypoint"`
-	Cost       string `json:"cost"`
-	Tokens     string `json:"tokens"`
+	RunBy           string     `json:"runBy"`
+	Entrypoint      string     `json:"entrypoint"`
+	Cost            string     `json:"cost"`
+	Tokens          string     `json:"tokens"`
+	Email           string     `json:"email"`
+	AccountUUID     string     `json:"accountUuid"`
+	OrgID           string     `json:"orgId"`
+	RemoteSessionID string     `json:"remoteSessionId"`
+	Account         []factView `json:"account"`
+	Usage           []factView `json:"usage"`
+	TelemetrySeen   string     `json:"telemetrySeen"`
+}
+
+// factView is one label and value in a session detail group.
+type factView struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+	Mono  bool   `json:"mono"`
 }
 
 func sessionHref(id int64) templ.SafeURL {
@@ -480,15 +504,47 @@ func applySessionTelemetry(page *sessionPage, tel *storage.SessionTelemetry) {
 	if tel == nil || tel.Empty() {
 		return
 	}
+	if tel.RemoteSessionID != "" {
+		page.Cloud = true
+	}
 	if tel.Email != "" {
 		page.RunBy = tel.Email
 	}
 	page.Entrypoint = tel.Entrypoint
+	page.Email = tel.Email
+	page.AccountUUID = tel.AccountUUID
+	page.OrgID = tel.OrgID
+	page.RemoteSessionID = tel.RemoteSessionID
+	page.TelemetrySeen = formatWhen(tel.LastSeenAt)
+	if page.TelemetrySeen == "" {
+		page.TelemetrySeen = tel.LastSeenAt
+	}
+	addFact := func(list *[]factView, label, value string, mono bool) {
+		if value != "" {
+			*list = append(*list, factView{Label: label, Value: value, Mono: mono})
+		}
+	}
+	addFact(&page.Account, "Email", tel.Email, false)
+	addFact(&page.Account, "Account UUID", tel.AccountUUID, true)
+	addFact(&page.Account, "Organization", tel.OrgID, true)
+	addFact(&page.Account, "Cloud session", tel.RemoteSessionID, true)
+	addFact(&page.Account, "Plan", tel.Plan, false)
+	addFact(&page.Account, "Seat", tel.SeatType, false)
+	addFact(&page.Account, "Provider", tel.APIProvider, false)
+	addFact(&page.Account, "Terminal", tel.TerminalType, false)
 	if tel.APIRequests > 0 || tel.CostMicros > 0 {
 		page.Cost = fmt.Sprintf("$%.2f", float64(tel.CostMicros)/1e6)
 		page.Tokens = fmt.Sprintf("%s in · %s out · %s cache read",
 			groupDigits(tel.InputTokens+tel.CacheCreationTokens), groupDigits(tel.OutputTokens), groupDigits(tel.CacheReadTokens))
 	}
+	addFact(&page.Usage, "Cost", fmt.Sprintf("$%.2f", float64(tel.CostMicros)/1e6), false)
+	addFact(&page.Usage, "Input tokens", groupDigits(tel.InputTokens), false)
+	addFact(&page.Usage, "Output tokens", groupDigits(tel.OutputTokens), false)
+	addFact(&page.Usage, "Cache read", groupDigits(tel.CacheReadTokens), false)
+	addFact(&page.Usage, "Cache write", groupDigits(tel.CacheCreationTokens), false)
+	addFact(&page.Usage, "API requests", groupDigits(tel.APIRequests), false)
+	addFact(&page.Usage, "API errors", groupDigits(tel.APIErrors), false)
+	addFact(&page.Usage, "Tool rejections", groupDigits(tel.ToolRejections), false)
 }
 
 // groupDigits writes n with thousands separators.
