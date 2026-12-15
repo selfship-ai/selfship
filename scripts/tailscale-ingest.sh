@@ -5,9 +5,10 @@
 #   scripts/tailscale-ingest.sh            install or update Tailscale, sign in, publish
 #   scripts/tailscale-ingest.sh --off      stop publishing the endpoint
 #
-# Only /api/v1/ingest is published. Funnel forwards requests from 127.0.0.1,
-# so publishing any other path of the Selfship webserver would expose the
-# local UI (your chats and settings) to the internet.
+# Only /api/v1/ingest and /api/v1/otlp (OpenTelemetry from Claude Code) are
+# published. Funnel forwards requests from 127.0.0.1, so publishing any other
+# path of the Selfship webserver would expose the local UI (your chats and
+# settings) to the internet. Both paths need the ingest key.
 #
 # An account already signed in to Tailscale on this machine is used as it is.
 #
@@ -19,6 +20,7 @@
 set -euo pipefail
 
 INGEST_PATH=/api/v1/ingest
+OTLP_PATH=/api/v1/otlp
 LOCAL_ADDR="${SELFSHIP_WEBSERVER_ADDR:-127.0.0.1:45117}"
 FUNNEL_PORT="${SELFSHIP_FUNNEL_PORT:-443}"
 SKIP_UPDATE="${SELFSHIP_SKIP_UPDATE:-0}"
@@ -239,7 +241,7 @@ ingest_key() {
 }
 
 check_public() {
-	local url="$1" ingest root
+	local url="$1" ingest otlp root
 	say "Checking $url (the first request can take a minute while Tailscale gets a certificate)"
 	for _ in $(seq 1 12); do
 		ingest="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -X POST "$url$INGEST_PATH" || true)"
@@ -255,10 +257,16 @@ check_public() {
 	*) warn "Ingest endpoint returned ${ingest:-no answer}; Funnel may still be starting. Retry: curl -X POST $url$INGEST_PATH" ;;
 	esac
 
+	otlp="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -X POST "$url$OTLP_PATH/v1/logs" || true)"
+	case "$otlp" in
+	401 | 403) say "Telemetry endpoint answers and requires the key" ;;
+	*) warn "Telemetry endpoint returned ${otlp:-no answer}; update Selfship if it is older than this script. Retry: curl -X POST $url$OTLP_PATH/v1/logs" ;;
+	esac
+
 	root="$(curl -s --max-time 15 "$url/" || true)"
 	if printf '%s' "$root" | grep -qi 'selfship'; then
 		warn "$url/ shows the Selfship UI. Another Funnel or serve rule publishes this webserver."
-		warn "Run 'tailscale funnel status' and remove that rule; this script publishes only $INGEST_PATH."
+		warn "Run 'tailscale funnel status' and remove that rule; this script publishes only $INGEST_PATH and $OTLP_PATH."
 		return 1
 	fi
 	say "The Selfship UI is not published at $url/"
@@ -266,8 +274,10 @@ check_public() {
 
 turn_off() {
 	find_tailscale || die "Tailscale is not installed"
-	say "Removing the Funnel rule for $INGEST_PATH on port $FUNNEL_PORT"
+	say "Removing the Funnel rules for $INGEST_PATH and $OTLP_PATH on port $FUNNEL_PORT"
 	ts funnel --https="$FUNNEL_PORT" --set-path="$INGEST_PATH" off
+	# An install from before $OTLP_PATH was published has no rule for it.
+	ts funnel --https="$FUNNEL_PORT" --set-path="$OTLP_PATH" off 2>/dev/null || true
 	say "Done. Cloud sessions can no longer post to this machine through Tailscale."
 }
 
@@ -296,9 +306,10 @@ main() {
 		warn "Selfship is not answering on $LOCAL_ADDR; run 'selfship start' (Funnel is set up either way)"
 	fi
 
-	say "Publishing $INGEST_PATH with Tailscale Funnel"
+	say "Publishing $INGEST_PATH and $OTLP_PATH with Tailscale Funnel"
 	say "If Funnel or HTTPS is not enabled on your tailnet, Tailscale prints a link to turn it on; open it and wait"
 	ts funnel --bg --https="$FUNNEL_PORT" --set-path="$INGEST_PATH" "http://$LOCAL_ADDR$INGEST_PATH"
+	ts funnel --bg --https="$FUNNEL_PORT" --set-path="$OTLP_PATH" "http://$LOCAL_ADDR$OTLP_PATH"
 
 	url="$(public_url "$host")"
 	key="$(ingest_key || true)"
@@ -313,6 +324,15 @@ agent's hook command (for example selfship-bridge --cloud claude_code):
 
   APTSY_INGEST_URL=$url
   APTSY_INGEST_KEY=${key:-<run: selfship ingest-key>}
+
+To also record who ran each Claude Code session, its cost and tokens, set:
+
+  CLAUDE_CODE_ENABLE_TELEMETRY=1
+  OTEL_LOGS_EXPORTER=otlp
+  OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+  OTEL_EXPORTER_OTLP_ENDPOINT=$url$OTLP_PATH
+  OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer ${key:-<run: selfship ingest-key>}
+  OTEL_LOGS_EXPORT_INTERVAL=1000
 
 Anyone with the key can add chats to this machine. Rotate it with
 'selfship ingest-key --rotate'. The Funnel rule stays after a reboot; remove it

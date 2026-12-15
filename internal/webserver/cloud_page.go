@@ -32,6 +32,8 @@ type cloudPage struct {
 	SessionHref   string
 	SessionID     string
 	Step          string
+	// TelemetryAt is when the last OpenTelemetry export was stored, or "".
+	TelemetryAt string
 }
 
 func (s *Server) handleCloudSetup(w http.ResponseWriter, r *http.Request) {
@@ -221,6 +223,9 @@ func (s *Server) cloudView(r *http.Request, detect bool) (cloudPage, error) {
 	page.Prompt = cloudSelfHostedPrompt(version.Version, shown, page.Key)
 	page.CanCopyEnv = shown != "" && page.Key != ""
 	page.CanCopyPrompt = page.CanCopyEnv
+	if st.LastTelemetry != nil && !st.LastTelemetry.At.IsZero() {
+		page.TelemetryAt = st.LastTelemetry.At.Local().Format("2 Jan 2006 15:04:05")
+	}
 	if phase == "success" && st.Matched != nil {
 		page.SessionID = st.Matched.SessionID
 		if st.Matched.RowID > 0 {

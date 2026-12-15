@@ -13,6 +13,8 @@ import (
 type Store struct {
 	db      *sql.DB
 	dataDir string
+	// telemetryReady is true once migration 20 has made the telemetry tables.
+	telemetryReady bool
 }
 
 // Open opens (or creates) the Selfship database at the given path.

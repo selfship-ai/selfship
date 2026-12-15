@@ -184,7 +184,13 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 		PRNumber:  sess.PRNumber,
 		When:      formatWhen(activityAt(*sess)),
 		Turns:     groupTurns(msgs),
+		RunBy:     sess.HumanID,
 	}
+	tel, err := s.store.GetSessionTelemetry(sess.ID)
+	if err != nil {
+		s.logger.Warn("session telemetry", "error", err)
+	}
+	applySessionTelemetry(&page, tel)
 	renderPage(w, r, http.StatusOK, sessionView(page))
 }
 
@@ -222,6 +228,11 @@ type sessionPage struct {
 	PRNumber  string     `json:"prNumber"`
 	When      string     `json:"when"`
 	Turns     []turnView `json:"turns"`
+	// From OpenTelemetry, when the agent sent it.
+	RunBy      string `json:"runBy"`
+	Entrypoint string `json:"entrypoint"`
+	Cost       string `json:"cost"`
+	Tokens     string `json:"tokens"`
 }
 
 func sessionHref(id int64) templ.SafeURL {
@@ -462,4 +473,40 @@ func oneLine(s string, n int) string {
 		return string(runes[:n]) + "…"
 	}
 	return s
+}
+
+// applySessionTelemetry adds what OpenTelemetry stored on the session.
+func applySessionTelemetry(page *sessionPage, tel *storage.SessionTelemetry) {
+	if tel == nil || tel.Empty() {
+		return
+	}
+	if tel.Email != "" {
+		page.RunBy = tel.Email
+	}
+	page.Entrypoint = tel.Entrypoint
+	if tel.APIRequests > 0 || tel.CostMicros > 0 {
+		page.Cost = fmt.Sprintf("$%.2f", float64(tel.CostMicros)/1e6)
+		page.Tokens = fmt.Sprintf("%s in · %s out · %s cache read",
+			groupDigits(tel.InputTokens+tel.CacheCreationTokens), groupDigits(tel.OutputTokens), groupDigits(tel.CacheReadTokens))
+	}
+}
+
+// groupDigits writes n with thousands separators.
+func groupDigits(n int64) string {
+	s := strconv.FormatInt(n, 10)
+	neg := strings.HasPrefix(s, "-")
+	if neg {
+		s = s[1:]
+	}
+	var b strings.Builder
+	for i, c := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(c)
+	}
+	if neg {
+		return "-" + b.String()
+	}
+	return b.String()
 }

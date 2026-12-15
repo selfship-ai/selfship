@@ -101,7 +101,13 @@ func (s *Store) UpsertSession(sess Session) (int64, error) {
 		sess.ExtractionStatus = "ok"
 	}
 
-	_, err := s.db.Exec(`
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, fmt.Errorf("storage: begin upsert session: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	_, err = tx.Exec(`
 		INSERT INTO sessions (
 			tool, session_id, workspace, transcript_path, model, status, extraction_status,
 			human_id, hook_event, generation_id, commit_sha, pr_number, branch, phase_hint,
@@ -135,9 +141,18 @@ func (s *Store) UpsertSession(sess Session) (int64, error) {
 	// AUTOINCREMENT burns an id on conflict, and LastInsertId returns that unused
 	// value. Resolve the row that actually exists.
 	var rowid int64
-	err = s.db.QueryRow(`SELECT id FROM sessions WHERE tool = ? AND session_id = ?`, sess.Tool, sess.SessionID).Scan(&rowid)
+	err = tx.QueryRow(`SELECT id FROM sessions WHERE tool = ? AND session_id = ?`, sess.Tool, sess.SessionID).Scan(&rowid)
 	if err != nil {
 		return 0, fmt.Errorf("storage: get session rowid: %w", err)
+	}
+	// Telemetry can arrive before the hook or bridge stores the session.
+	if s.telemetryReady {
+		if err := claimPendingTelemetry(tx, sess.Tool, sess.SessionID); err != nil {
+			return 0, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("storage: commit upsert session: %w", err)
 	}
 	return rowid, nil
 }

@@ -81,6 +81,14 @@ type cloudState struct {
 	TimeoutLogged bool             `json:"timeout_logged,omitempty"`
 	Matched       *cloudIngestMark `json:"matched,omitempty"`
 	LastIngest    *cloudIngestMark `json:"last_ingest,omitempty"`
+	// LastTelemetry is the last OpenTelemetry export stored.
+	LastTelemetry *cloudTelemetryMark `json:"last_telemetry,omitempty"`
+}
+
+type cloudTelemetryMark struct {
+	At        time.Time `json:"at"`
+	Tool      string    `json:"tool"`
+	SessionID string    `json:"session_id"`
 }
 
 type cloudIngestMark struct {
@@ -371,7 +379,20 @@ func cloudSetupScript(version string) string {
 }
 
 func cloudEnvBlock(origin, key string) string {
-	return "APTSY_INGEST_URL=" + origin + "\nAPTSY_INGEST_KEY=" + key + "\n"
+	return "APTSY_INGEST_URL=" + origin + "\nAPTSY_INGEST_KEY=" + key + "\n" + cloudTelemetryEnv(origin, key)
+}
+
+// cloudTelemetryEnv points Claude Code's OpenTelemetry log exporter at this
+// machine, for the account, cost and tokens of each session. Prompt and
+// response text stay off: the bridge already sends the transcript. A short
+// export interval sends the last events before an idle cloud VM suspends.
+func cloudTelemetryEnv(origin, key string) string {
+	return "CLAUDE_CODE_ENABLE_TELEMETRY=1\n" +
+		"OTEL_LOGS_EXPORTER=otlp\n" +
+		"OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\n" +
+		"OTEL_EXPORTER_OTLP_ENDPOINT=" + origin + otlpPath + "\n" +
+		"OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer " + key + "\n" +
+		"OTEL_LOGS_EXPORT_INTERVAL=1000\n"
 }
 
 func cloudSelfHostedPrompt(version, origin, key string) string {
@@ -385,7 +406,12 @@ func cloudSelfHostedPrompt(version, origin, key string) string {
 	b.WriteString("   " + install + "\n\n")
 	b.WriteString("2. Set these in the runner environment before a session starts:\n")
 	b.WriteString("   APTSY_INGEST_URL=" + origin + "\n")
-	b.WriteString("   APTSY_INGEST_KEY=" + key + "\n\n")
+	b.WriteString("   APTSY_INGEST_KEY=" + key + "\n")
+	b.WriteString("   These send Claude Code's OpenTelemetry events (who ran the session, cost, tokens; no prompt or response text):\n")
+	for _, line := range strings.Split(strings.TrimSuffix(cloudTelemetryEnv(origin, key), "\n"), "\n") {
+		b.WriteString("   " + line + "\n")
+	}
+	b.WriteString("\n")
 	b.WriteString("3. Add a Stop hook where that runner loads Claude Code settings. Use the runner image's managed settings, or the repository's .claude/settings.json for a session that uses one repository. A thread inside a project does not run a repository hook.\n\n")
 	b.WriteString(cloudHookJSON)
 	b.WriteString("\n")

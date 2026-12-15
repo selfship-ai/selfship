@@ -46,6 +46,10 @@ type Server struct {
 	cloudKey       func() (string, error) // nil calls ingestkey.Ensure
 	funnelOrigin   func() string          // nil runs tailscale funnel status
 	cloudNow       func() time.Time
+	// telemetryMark is the last session written to the /cloud telemetry
+	// mark, so an export every second does not rewrite the file each time.
+	telemetryMarkMu sync.Mutex
+	telemetryMark   cloudTelemetryMark
 }
 
 // New creates an HTTP server bound to addr.
@@ -140,6 +144,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /webhook", s.handleWebhook)
 	mux.HandleFunc("POST /webhook/{source}", s.handleWebhook)
 	mux.HandleFunc("POST /api/v1/ingest", s.handleCloudIngest)
+	mux.HandleFunc("POST "+otlpPath+"/v1/logs", s.handleOTLPLogs)
+	mux.HandleFunc("POST "+otlpPath+"/v1/metrics", s.handleOTLPDiscard)
+	mux.HandleFunc("POST "+otlpPath+"/v1/traces", s.handleOTLPDiscard)
 	return mux
 }
 
