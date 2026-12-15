@@ -1,6 +1,6 @@
 # Developing Selfship
 
-This is the developer guide. The user-facing install guide is [README.md](README.md).
+This is the developer guide. User-facing docs are [README.md](README.md) and [docs/](docs/README.md).
 
 
 Single-binary daemon that ingests AI coding agent chats (Claude Code, Cursor, Codex, Hermes, Goose, OpenHands) and keeps them in a local SQLite database you can browse and query. See [releases](https://github.com/selfship-ai/selfship/releases) for the current version.
