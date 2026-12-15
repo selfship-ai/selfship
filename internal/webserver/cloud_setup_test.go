@@ -105,34 +105,55 @@ func TestCloudSetupResumeAndWait(t *testing.T) {
 	h := srv.Handler()
 
 	first := cloudGet(t, h, "/cloud")
-	if first.Code != http.StatusOK || !strings.Contains(first.Body.String(), "Claude Code on the web") {
+	if first.Code != http.StatusOK || !strings.Contains(first.Body.String(), "Claude Code") {
 		t.Fatalf("first page = %d %s", first.Code, first.Body.String())
 	}
-	if strings.Contains(first.Body.String(), "selfship-bridge@") {
-		t.Fatal("snippets shown before a choice")
+	if strings.Contains(first.Body.String(), "Anthropic Hosted") || strings.Contains(first.Body.String(), "selfship-bridge@") || strings.Contains(first.Body.String(), "I've started a session") {
+		t.Fatal("later steps shown on the harness screen")
+	}
+
+	agent := cloudPost(t, h, "/cloud/agent", url.Values{"agent": {"claude_code"}})
+	if agent.Code != http.StatusSeeOther {
+		t.Fatalf("agent = %d", agent.Code)
+	}
+	hostingPage := cloudGet(t, h, "/cloud").Body.String()
+	if !strings.Contains(hostingPage, "Anthropic Hosted") || !strings.Contains(hostingPage, "Self Hosted") {
+		t.Fatalf("hosting screen missing the choices:\n%s", hostingPage)
+	}
+	if strings.Contains(hostingPage, "HTTPS address") || strings.Contains(hostingPage, "Setup script") {
+		t.Fatal("hosting screen shows a later step")
 	}
 
 	choice := cloudPost(t, h, "/cloud", url.Values{"hosting": {"anthropic"}})
 	if choice.Code != http.StatusSeeOther {
 		t.Fatalf("choice = %d", choice.Code)
 	}
-	page := cloudGet(t, h, "/cloud")
-	body := page.Body.String()
-	for _, want := range []string{
-		cloudDevInstall,
-		"APTSY_INGEST_URL=https://machine.example.ts.net",
-		"APTSY_INGEST_KEY=sship_ingest_test",
-		"selfship-bridge --cloud claude_code",
-		"I've started a session",
-		`href="/cloud"`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("setup page missing %q", want)
-		}
+	addressPage := cloudGet(t, h, "/cloud").Body.String()
+	if !strings.Contains(addressPage, "HTTPS address") || strings.Contains(addressPage, "Setup script") {
+		t.Fatalf("address screen = %s", addressPage)
 	}
 	saved := cloudPost(t, h, "/cloud/origin", url.Values{"origin": {"https://machine.example.ts.net"}})
 	if saved.Code != http.StatusSeeOther {
 		t.Fatalf("save address = %d", saved.Code)
+	}
+	scriptPage := cloudGet(t, h, "/cloud").Body.String()
+	if !strings.Contains(scriptPage, cloudDevInstall) || strings.Contains(scriptPage, "Environment variables") || strings.Contains(scriptPage, "I've started a session") {
+		t.Fatalf("script screen shows another step:\n%s", scriptPage)
+	}
+	cloudContinue(t, h)
+	envPage := cloudGet(t, h, "/cloud").Body.String()
+	if !strings.Contains(envPage, "APTSY_INGEST_URL=https://machine.example.ts.net") || !strings.Contains(envPage, "APTSY_INGEST_KEY=sship_ingest_test") || strings.Contains(envPage, "Stop hook") {
+		t.Fatalf("env screen = %s", envPage)
+	}
+	cloudContinue(t, h)
+	hookPage := cloudGet(t, h, "/cloud").Body.String()
+	if !strings.Contains(hookPage, "selfship-bridge --cloud claude_code") || strings.Contains(hookPage, "I've started a session") {
+		t.Fatalf("hook screen = %s", hookPage)
+	}
+	cloudContinue(t, h)
+	checkPage := cloudGet(t, h, "/cloud").Body.String()
+	if !strings.Contains(checkPage, "I've started a session") || strings.Contains(checkPage, cloudDevInstall) || !strings.Contains(checkPage, `href="/cloud"`) {
+		t.Fatalf("check screen = %s", checkPage)
 	}
 
 	// A cloud post before the wait button must not count.
@@ -160,8 +181,15 @@ func TestCloudSetupResumeAndWait(t *testing.T) {
 	again.SetFunnelOrigin(func() string { return "" })
 	again.SetCloudNow(func() time.Time { return now.Add(time.Minute) })
 	resumed := cloudGet(t, again.Handler(), "/cloud")
-	if !strings.Contains(resumed.Body.String(), "Waiting for a chat") || !strings.Contains(resumed.Body.String(), "https://machine.example.ts.net") {
-		t.Fatalf("resume lost the wait or the address:\n%s", resumed.Body.String())
+	if !strings.Contains(resumed.Body.String(), "Waiting for a chat") || strings.Contains(resumed.Body.String(), "Setup script") {
+		t.Fatalf("resume did not stay on the check:\n%s", resumed.Body.String())
+	}
+	savedState, err := os.ReadFile(srv.cloudSetupPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(savedState), "https://machine.example.ts.net") {
+		t.Fatalf("saved address missing:\n%s", savedState)
 	}
 
 	later := postCloudChat(t, again.Handler(), "live-session")
@@ -181,10 +209,6 @@ func TestCloudSetupResumeAndWait(t *testing.T) {
 		t.Fatalf("match fragment = %d\n%s", rec.Code, rec.Body.String())
 	}
 
-	// The saved address survives a funnel lookup that returns nothing.
-	if strings.Contains(resumed.Body.String(), "No public address") {
-		t.Fatal("saved address was dropped")
-	}
 }
 
 func TestCloudSetupTimeout(t *testing.T) {
@@ -259,8 +283,9 @@ func TestCloudWaitSadPaths(t *testing.T) {
 	if choice.Code != http.StatusSeeOther {
 		t.Fatalf("choice after corrupt file = %d", choice.Code)
 	}
-	if !strings.Contains(cloudGet(t, h, "/cloud").Body.String(), "Setup script") {
-		t.Fatal("choice did not recover the wizard")
+	recovered := cloudGet(t, h, "/cloud").Body.String()
+	if !strings.Contains(recovered, "HTTPS address") || strings.Contains(recovered, "Setup script") {
+		t.Fatal("choice did not recover onto the address step")
 	}
 
 	cloudPost(t, h, "/cloud/wait", nil)
@@ -302,8 +327,12 @@ func TestCloudOriginRejectsPath(t *testing.T) {
 		t.Fatalf("origin = %d %s", rec.Code, rec.Header().Get("Location"))
 	}
 	page := cloudGet(t, h, "/cloud?error=address")
-	if !strings.Contains(page.Body.String(), "https origin") {
-		t.Fatalf("error not shown:\n%s", page.Body.String())
+	if !strings.Contains(page.Body.String(), "https origin") || strings.Contains(page.Body.String(), "Setup script") {
+		t.Fatalf("error not shown on the address step:\n%s", page.Body.String())
+	}
+	blank := cloudPost(t, h, "/cloud/origin", url.Values{"origin": {"  "}})
+	if blank.Code != http.StatusSeeOther || !strings.Contains(blank.Header().Get("Location"), "error=address") {
+		t.Fatalf("blank origin = %d %s", blank.Code, blank.Header().Get("Location"))
 	}
 }
 
@@ -343,6 +372,14 @@ func mustJSON(t *testing.T, body cloudingest.Body) string {
 		t.Fatal(err)
 	}
 	return string(raw)
+}
+
+func cloudContinue(t *testing.T, h http.Handler) {
+	t.Helper()
+	rec := cloudPost(t, h, "/cloud/next", nil)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("continue = %d", rec.Code)
+	}
 }
 
 func cloudGet(t *testing.T, h http.Handler, path string) *httptest.ResponseRecorder {

@@ -714,6 +714,12 @@ nav[aria-label="Agent"] a.on,
 .cloud-choice .segmented {
   margin: 0;
 }
+.cloud-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
 .settings-page-lead {
   margin-top: 0.35rem;
   font-size: 0.8125rem;

@@ -23,6 +23,15 @@ const (
 	cloudHostingSelf      = "self_hosted"
 	cloudWaitFor          = 3 * time.Minute
 	cloudStateFile        = "cloud_setup.json"
+
+	cloudStepHarness = "harness"
+	cloudStepHosting = "hosting"
+	cloudStepAddress = "address"
+	cloudStepScript  = "script"
+	cloudStepEnv     = "env"
+	cloudStepHook    = "hook"
+	cloudStepPrompt  = "prompt"
+	cloudStepCheck   = "check"
 )
 
 const cloudHookJSON = `{
@@ -64,6 +73,8 @@ var (
 
 // cloudState is the wizard, saved under the app home so it can be resumed.
 type cloudState struct {
+	Agent         string           `json:"agent,omitempty"`
+	Step          string           `json:"step,omitempty"`
 	Hosting       string           `json:"hosting,omitempty"`
 	Origin        string           `json:"origin,omitempty"`
 	WaitingSince  time.Time        `json:"waiting_since,omitempty"`
@@ -208,6 +219,87 @@ func (st *cloudState) promote() bool {
 	}
 	st.Matched = st.LastIngest
 	return true
+}
+
+// cloudVisibleStep is the single screen the page shows. A check in progress
+// wins over a saved earlier step so reopening the page returns to that check.
+func cloudVisibleStep(st cloudState, phase string) string {
+	if phase == "waiting" || phase == "timeout" || phase == "success" {
+		return cloudStepCheck
+	}
+	step := st.Step
+	if step == "" {
+		switch {
+		case st.Hosting != "" && st.Origin != "":
+			step = cloudStepAfterAddress(st.Hosting)
+		case st.Hosting != "":
+			step = cloudStepAddress
+		default:
+			step = cloudStepHarness
+		}
+	}
+	switch st.Hosting {
+	case cloudHostingSelf:
+		if step == cloudStepScript || step == cloudStepEnv || step == cloudStepHook {
+			return cloudStepPrompt
+		}
+	case cloudHostingAnthropic:
+		if step == cloudStepPrompt {
+			return cloudStepScript
+		}
+	default:
+		if step != cloudStepHarness && step != cloudStepHosting {
+			return cloudStepHosting
+		}
+	}
+	switch step {
+	case cloudStepHarness, cloudStepHosting, cloudStepAddress, cloudStepScript, cloudStepEnv, cloudStepHook, cloudStepPrompt, cloudStepCheck:
+		return step
+	default:
+		return cloudStepHarness
+	}
+}
+
+func cloudStepAfterAddress(hosting string) string {
+	if hosting == cloudHostingSelf {
+		return cloudStepPrompt
+	}
+	return cloudStepScript
+}
+
+func cloudAdvanceStep(step string) string {
+	switch step {
+	case cloudStepScript:
+		return cloudStepEnv
+	case cloudStepEnv:
+		return cloudStepHook
+	case cloudStepHook, cloudStepPrompt:
+		return cloudStepCheck
+	default:
+		return step
+	}
+}
+
+func cloudRetreatStep(step, hosting string) string {
+	switch step {
+	case cloudStepHosting:
+		return cloudStepHarness
+	case cloudStepAddress:
+		return cloudStepHosting
+	case cloudStepScript, cloudStepPrompt:
+		return cloudStepAddress
+	case cloudStepEnv:
+		return cloudStepScript
+	case cloudStepHook:
+		return cloudStepEnv
+	case cloudStepCheck:
+		if hosting == cloudHostingSelf {
+			return cloudStepPrompt
+		}
+		return cloudStepHook
+	default:
+		return cloudStepHarness
+	}
 }
 
 func cloudPhase(st cloudState, now time.Time) string {

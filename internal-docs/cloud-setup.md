@@ -4,7 +4,7 @@
 
 The local UI has a Cloud page at `http://127.0.0.1:45117/cloud`. It sets up capture for Claude Code on the web and confirms that this machine stored a chat.
 
-The person picks Anthropic-hosted or self-hosted, copies the setup for that choice, starts a cloud session, and presses **I've started a session**. The page says the chat arrived only after `/api/v1/ingest` accepts a Claude Code session that showed up after that press. Success links to the session. If nothing arrives within three minutes, the page keeps the steps, shows a one-shot command to run in the cloud session, and links to GitHub issues. **Set up again** clears the check and keeps the address and key. The page can be closed and opened later.
+The page shows one step. The person chooses Claude Code, then Anthropic Hosted or Self Hosted, then the address and key, then one setup card at a time, then **I've started a session**. The page says the chat arrived only after `/api/v1/ingest` accepts a Claude Code session that showed up after that press. Success links to the session. If nothing arrives within three minutes, that same screen shows a one-shot command to run in the cloud session and links to GitHub issues. **Back** returns to the previous step. **Set up again** clears the check and keeps the address and key. Closing the page and opening it later returns to the saved step, or to the check when one is in progress.
 
 ## Why
 
@@ -18,9 +18,9 @@ Cloud sessions do not hit the local webhook. The bridge on the cloud machine has
 
 ## How it works
 
-1. `GET /cloud` renders the wizard (`internal/webserver/cloud_page.go`, `cloud.templ`). It is loopback-only, like the rest of the UI.
-2. Anthropic-hosted shows three copy blocks: a setup script that runs `go install` of `selfship-bridge` pinned to this build's `MAJOR.MINOR.PATCH`, the `APTSY_INGEST_URL` and `APTSY_INGEST_KEY` variables, and a Stop hook for the repository's `.claude/settings.json`. The script only installs the binary. The variables are set on the Claude environment, because the setup script runs before those variables exist.
-3. Self-hosted shows one prompt for the person who runs the runners. The page does not change that infrastructure.
+1. `GET /cloud` renders the current step (`internal/webserver/cloud_page.go`, `cloud.templ`). It is loopback-only, like the rest of the UI. The step is stored on `cloud_setup.json` as `step`.
+2. Anthropic Hosted is three copy steps after the address: a setup script that runs `go install` of `selfship-bridge` pinned to this build's `MAJOR.MINOR.PATCH`, the `APTSY_INGEST_URL` and `APTSY_INGEST_KEY` variables, and a Stop hook for the repository's `.claude/settings.json`. The script only installs the binary. The variables are set on the Claude environment, because the setup script runs before those variables exist.
+3. Self Hosted is one prompt, on its own step, for the person who runs the runners. The page does not change that infrastructure.
 4. `POST /cloud/wait` records the time. `handleCloudIngest` then records each accepted post. A match is a `claude_code` post at or after that time. A post from before the press, or from another tool, does not count.
 5. `GET /cloud/wait` is the poll fragment. It does not look up Tailscale. A direct visit redirects to `/cloud`.
 
