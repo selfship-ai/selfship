@@ -32,7 +32,9 @@ templ behaviourPageView(page behaviourPage) {
 						<p class="settings-card-desc">Add a <strong>TypeSafe</strong> or <strong>OpenRouter</strong> API key under <a href="/settings#settings-labels">Settings → Step labels</a> to analyse your decision behaviour.</p>
 					</div>
 				} else if page.Running {
-					<p class="settings-card-desc">Analysing your chats with { page.ProviderLabel } since { page.RunningSince }…</p>
+					<p class="settings-card-desc">
+						@stampedLine(stampedText{Before: "Analysing your chats with " + page.ProviderLabel + " since ", At: page.RunningSince, After: "…"})
+					</p>
 				} else if page.Queued {
 					<p class="settings-card-desc">Behaviour analysis is queued and starts within a minute.</p>
 				}
@@ -41,8 +43,10 @@ templ behaviourPageView(page behaviourPage) {
 						<span>{ page.Notice }</span>
 					</div>
 				}
-				if page.LastResult != "" {
-					<p class="settings-hint beh-last-run">{ page.LastResult }</p>
+				if !page.LastResult.IsZero() {
+					<p class="settings-hint beh-last-run">
+						@stampedLine(page.LastResult)
+					</p>
 				}
 					</div>
 					if page.View == "verify" {

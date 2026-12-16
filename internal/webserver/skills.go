@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/selfship-ai/selfship/internal/evaluation"
 	"github.com/selfship-ai/selfship/pkg/behaviour"
@@ -17,13 +16,13 @@ type skillsPage struct {
 	// Running is true while a pass is calling the model. Queued is true when
 	// a pass is due but has not started.
 	Running      bool
-	RunningSince string
+	RunningSince stamp
 	Queued       bool
 	Started      bool
 	// Notice is a current blocker, such as a missing key. LastResult is the
 	// previous pass's outcome with the time it ended.
 	Notice     string
-	LastResult string
+	LastResult stampedText
 	Proposed   []skillCardView
 	Accepted   []skillCardView
 	Ignored    []skillCardView
@@ -82,7 +81,7 @@ func (s *Server) loadSkillsPage() (skillsPage, error) {
 	page := skillsPage{ModelConfigured: client.Available()}
 	page.Running = !run.StartedAt.IsZero() && run.StartedAt.After(run.FinishedAt)
 	if page.Running {
-		page.RunningSince = skillTime(run.StartedAt)
+		page.RunningSince = stampOf(run.StartedAt, timeStyleClock)
 	}
 	page.Queued = !page.Running && (run.Requested || run.Status == "partial")
 	page.Notice = client.BlockedReason()
@@ -143,40 +142,37 @@ func plural(n int, one string, many ...string) string {
 
 // lastSkillResult describes the previous pass with the time it ended, so an
 // old error is not read as the state of the run in progress.
-func lastSkillResult(run storage.SkillRun, blocked string) string {
+func lastSkillResult(run storage.SkillRun, blocked string) stampedText {
 	at := run.FinishedAt
 	if at.IsZero() && run.Status == "ok" {
 		at = run.LastSuccess
 	}
-	when := ""
-	if !at.IsZero() {
-		when = " at " + skillTime(at)
+	when := stampOf(at, timeStyleClock)
+	// sentence puts " at <time>" between before and after, or nothing when
+	// the time was not recorded.
+	sentence := func(before, after string) stampedText {
+		if when.IsZero() {
+			return plainText(before + after)
+		}
+		return stampedText{Before: before + " at ", At: when, After: after}
 	}
 	switch run.Status {
 	case "error":
 		msg := strings.TrimSpace(run.Error)
 		if msg == "" || msg == blocked {
-			return ""
+			return stampedText{}
 		}
 		if len(msg) > 240 {
 			msg = msg[:240]
 		}
-		if when == "" {
-			return "The last run failed (time not recorded): " + msg
+		if when.IsZero() {
+			return plainText("The last run failed (time not recorded): " + msg)
 		}
-		return "The last run failed" + when + ": " + msg
+		return sentence("The last run failed", ": "+msg)
 	case "ok":
-		return "The last run finished" + when + "."
+		return sentence("The last run finished", ".")
 	case "partial":
-		return "The last batch finished" + when + ". More chats are queued."
+		return sentence("The last batch finished", ". More chats are queued.")
 	}
-	return ""
-}
-
-func skillTime(t time.Time) string {
-	local := t.Local()
-	if y, m, d := time.Now().Date(); local.Year() == y && local.Month() == m && local.Day() == d {
-		return local.Format("15:04")
-	}
-	return local.Format("Jan 2, 15:04")
+	return stampedText{}
 }

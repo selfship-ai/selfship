@@ -27,7 +27,7 @@ type autoAlignData struct {
 	Stats            storage.AutoAlignStats
 	Sessions         []autoAlignSessionRow
 	Selected         *autoAlignSessionDetail
-	EvaluatedBanner  string
+	EvaluatedBanner  stampedText
 	HasBehaviourData bool
 }
 
@@ -35,9 +35,9 @@ type autoAlignCycleOption struct {
 	ID               int64
 	StartedAt        string
 	EndedAt          string
-	StartedLabel     string
-	EndedLabel       string
-	NextRunLabel     string
+	StartedLabel     stamp
+	EndedLabel       stamp
+	NextRunLabel     stamp
 	SessionsAnalysed int
 	TurnsAnalysed    int
 	AuditedSessions  int
@@ -47,6 +47,7 @@ type autoAlignCycleOption struct {
 	Selected         bool
 	Href             string
 	OptionLabel      string
+	OptionLocalLabel string
 }
 
 type autoAlignSessionRow struct {
@@ -72,7 +73,7 @@ type autoAlignSessionRow struct {
 	DriverTop1Pct   float64
 	DriverTop3Pct   float64
 	HasDriverEval   bool
-	LastUpdated     string
+	LastUpdated     stamp
 	Selected        bool
 	Href            string
 	PartialHref     string
@@ -114,8 +115,8 @@ type autoAlignTurnView struct {
 	HitDTypeTop3       bool
 	HitWhyTop1         bool
 	HitWhyTop3         bool
-	PredictedAt        string
-	EvaluatedAt        string
+	PredictedAt        stamp
+	EvaluatedAt        stamp
 }
 
 func (s *Server) handleBehaviourAutoAlign(w http.ResponseWriter, r *http.Request) {
@@ -279,17 +280,20 @@ func (s *Server) loadAutoAlignData(reqCycleID int64, selTool, selSID string, r *
 		evN, _ := strconv.Atoi(r.URL.Query().Get("evaluated"))
 		sessN, _ := strconv.Atoi(r.URL.Query().Get("sessions"))
 		pendN, _ := strconv.Atoi(r.URL.Query().Get("pending"))
+		since := func(before, after string) stampedText {
+			return stampedText{Before: before, At: viewingCopy.StartedLabel, After: after}
+		}
 		switch {
 		case evN == 0 && pendN == 0 && sessN > 0:
-			data.EvaluatedBanner = fmt.Sprintf("Checked %d active-cycle sessions — all turns since %s are up to date.", sessN, viewingCopy.StartedLabel)
+			data.EvaluatedBanner = since(fmt.Sprintf("Checked %d active-cycle sessions — all turns since ", sessN), " are up to date.")
 		case evN == 0 && pendN == 0:
-			data.EvaluatedBanner = fmt.Sprintf("No new sessions have arrived since %s yet.", viewingCopy.StartedLabel)
+			data.EvaluatedBanner = since("No new sessions have arrived since ", " yet.")
 		case pendN > 0 && evN > 0:
-			data.EvaluatedBanner = fmt.Sprintf("Evaluated %d turns and logged %d pending live turns across %d sessions since %s.", evN, pendN, sessN, viewingCopy.StartedLabel)
+			data.EvaluatedBanner = since(fmt.Sprintf("Evaluated %d turns and logged %d pending live turns across %d sessions since ", evN, pendN, sessN), ".")
 		case pendN > 0:
-			data.EvaluatedBanner = fmt.Sprintf("Logged %d pending live turns across %d sessions since %s.", pendN, sessN, viewingCopy.StartedLabel)
+			data.EvaluatedBanner = since(fmt.Sprintf("Logged %d pending live turns across %d sessions since ", pendN, sessN), ".")
 		default:
-			data.EvaluatedBanner = fmt.Sprintf("Evaluated %d turns across %d sessions since %s.", evN, sessN, viewingCopy.StartedLabel)
+			data.EvaluatedBanner = since(fmt.Sprintf("Evaluated %d turns across %d sessions since ", evN, sessN), ".")
 		}
 	}
 
@@ -342,21 +346,25 @@ func (s *Server) loadAutoAlignSessionDetail(summary autoAlignSessionRow) (autoAl
 func buildAutoAlignCycleOption(c storage.AutoAlignCycle, selected bool) autoAlignCycleOption {
 	startedLabel := formatAutoAlignWhen(c.StartedAt)
 	endedLabel := formatAutoAlignWhen(c.EndedAt)
-	nextRunLabel := ""
+	var nextRunLabel stamp
 	if c.IsActive {
 		if t, err := parseAutoAlignTimestamp(c.StartedAt); err == nil {
-			nextRunLabel = t.Add(behaviour.RunInterval()).Local().Format("Jan 2, 15:04")
+			nextRunLabel = stampOf(t.Add(behaviour.RunInterval()), timeStyleShort)
 		}
 	}
 	href := "/behaviour/autoalign"
 	if !c.IsActive {
 		href = "/behaviour/autoalign?cycle=" + strconv.FormatInt(c.ID, 10)
 	}
-	var label string
+	// An <option> cannot hold a <time>, so LocalLabel marks each time as
+	// {RFC 3339} for app.js to rewrite.
+	var label, localLabel string
 	if c.IsActive {
 		label = fmt.Sprintf("Active · since %s (%d eval)", startedLabel, c.EvaluatedTurns)
+		localLabel = fmt.Sprintf("Active · since %s (%d eval)", timeToken(startedLabel), c.EvaluatedTurns)
 	} else {
 		label = fmt.Sprintf("Cycle #%d · %s – %s (%d eval)", c.ID, startedLabel, endedLabel, c.EvaluatedTurns)
+		localLabel = fmt.Sprintf("Cycle #%d · %s – %s (%d eval)", c.ID, timeToken(startedLabel), timeToken(endedLabel), c.EvaluatedTurns)
 	}
 	return autoAlignCycleOption{
 		ID:               c.ID,
@@ -374,6 +382,7 @@ func buildAutoAlignCycleOption(c storage.AutoAlignCycle, selected bool) autoAlig
 		Selected:         selected,
 		Href:             href,
 		OptionLabel:      label,
+		OptionLocalLabel: localLabel,
 	}
 }
 
@@ -508,15 +517,8 @@ func parseAutoAlignTimestamp(raw string) (time.Time, error) {
 	return time.Parse(time.RFC3339, raw)
 }
 
-func formatAutoAlignWhen(raw string) string {
-	if raw == "" {
-		return ""
-	}
-	t, err := parseAutoAlignTimestamp(raw)
-	if err != nil {
-		return raw
-	}
-	return t.Local().Format("Jan 2, 15:04")
+func formatAutoAlignWhen(raw string) stamp {
+	return stampRaw(raw, timeStyleShort)
 }
 
 func shortSessionID(id string) string {

@@ -125,9 +125,9 @@ func TestSkillsPageLabelsThePreviousRun(t *testing.T) {
 	h := webserver.New("127.0.0.1:0", store, nil, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler()
 
 	body := localGet(t, h, "/skills").Body.String()
-	when := pageTime(failedAt)
+	when := pageTimeTag(failedAt)
 	for _, want := range []string{
-		"Analysing your chats since " + pageTime(failedAt.Add(15*time.Minute)),
+		"Analysing your chats since " + pageTimeTag(failedAt.Add(15*time.Minute)),
 		"The last run failed at " + when + ": inference: cursor-agent",
 		"data-poll",
 		`src="/static/skills.js"`,
@@ -148,9 +148,15 @@ func TestSkillsPageLabelsThePreviousRun(t *testing.T) {
 	if strings.Contains(body, "data-poll") || strings.Contains(body, "Analysing your chats") || strings.Contains(body, "Failed to initialize") {
 		t.Fatalf("finished page still shows the old run:\n%s", body)
 	}
-	if !strings.Contains(body, "The last run finished at "+pageTime(run.FinishedAt)) {
+	if !strings.Contains(body, "The last run finished at "+pageTimeTag(run.FinishedAt)) {
 		t.Fatalf("finished time missing:\n%s", body)
 	}
+}
+
+// pageTimeTag is t as the skills page renders it: a <time> element holding
+// the moment in UTC, which app.js shows in the browser's time zone.
+func pageTimeTag(t time.Time) string {
+	return `<time class="local-time" datetime="` + t.UTC().Format(time.RFC3339) + `" data-time-style="clock">` + pageTime(t) + `</time>`
 }
 
 // pageTime formats t as the skills page does: the time alone today, and the
@@ -159,6 +165,9 @@ func pageTime(t time.Time) string {
 	local := t.Local()
 	if y, m, d := time.Now().Date(); local.Year() == y && local.Month() == m && local.Day() == d {
 		return local.Format("15:04")
+	}
+	if local.Year() != time.Now().Year() {
+		return local.Format("Jan 2 2006, 15:04")
 	}
 	return local.Format("Jan 2, 15:04")
 }

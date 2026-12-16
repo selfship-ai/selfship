@@ -62,7 +62,9 @@ templ settingsPageView(page settingsPage) {
 							<div class="settings-card" id="settings-updates">
 								<div class="settings-card-intro">
 									<h3 class="settings-card-title">Updates</h3>
-									<p class="settings-card-desc">{ page.UpdateStatus }</p>
+									<p class="settings-card-desc">
+										@stampedLine(page.UpdateStatus)
+									</p>
 								</div>
 								<div class="settings-fields">
 									<div class="settings-row settings-row--switch">

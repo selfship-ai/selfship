@@ -68,15 +68,17 @@ templ sessionView(page sessionPage) {
 					if page.When != "" {
 						<div class="session-fact">
 							<dt>Updated</dt>
-							<dd>{ page.When }</dd>
+							<dd>
+								@localTime(stampRaw(page.At, timeStyleShort))
+							</dd>
 						</div>
 					}
 				</dl>
 				if len(page.Account) > 0 {
-					@factGroup("Account", page.Account, "")
+					@factGroup("Account", page.Account, stamp{})
 				}
 				if len(page.Usage) > 0 {
-					@factGroup("Usage", page.Usage, page.TelemetrySeen)
+					@factGroup("Usage", page.Usage, stampRaw(page.TelemetrySeenAt, timeStyleShort))
 				}
 			</header>
 			<section class="chat-thread" id="session" aria-label="Conversation">
@@ -121,7 +123,7 @@ templ chatTurn(turn turnView) {
 			<article class={ "chat-bubble-wrap", chatAlignClass(turn.Kind) } id={ turn.Anchor }>
 				<div class={ "chat-bubble", chatBubbleClass(turn.Kind) }>
 					if turn.When != "" {
-						<time class="chat-time" datetime={ turn.At }>{ turn.When }</time>
+						<time class="chat-time" datetime={ stampRaw(turn.At, timeStyleShort).At }>{ turn.When }</time>
 					}
 					<div class="chat-text whitespace-pre-wrap">{ turn.Text }</div>
 				</div>
@@ -196,12 +198,14 @@ templ extraBlockSingle(extra extraView) {
 }
 
 // factGroup is a titled block of facts from OpenTelemetry.
-templ factGroup(title string, facts []factView, seen string) {
+templ factGroup(title string, facts []factView, seen stamp) {
 	<section class="session-group" aria-label={ title }>
 		<h2 class="session-group-title">
 			{ title }
-			if seen != "" {
-				<span class="session-group-note">telemetry { seen }</span>
+			if !seen.IsZero() {
+				<span class="session-group-note">
+					@stampedLine(stampedText{Before: "telemetry ", At: seen})
+				</span>
 			}
 		</h2>
 		<dl class="session-group-facts">

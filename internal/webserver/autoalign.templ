@@ -32,14 +32,14 @@ templ behaviourAutoAlignSection(page behaviourPage) {
 					if page.AutoAlign.IsViewingActive {
 						<span class="aa-cycle-badge aa-cycle-badge--active">
 							<span class="aa-cycle-dot" aria-hidden="true"></span>
-							Active cycle · since { page.AutoAlign.ViewingCycle.StartedLabel }
+							@stampedLine(stampedText{Before: "Active cycle · since ", At: page.AutoAlign.ViewingCycle.StartedLabel})
 						</span>
 						<span class="aa-cycle-meta">
-							if page.AutoAlign.ViewingCycle.NextRunLabel != "" {
-								Next scheduled rebuild ~{ page.AutoAlign.ViewingCycle.NextRunLabel }
+							if !page.AutoAlign.ViewingCycle.NextRunLabel.IsZero() {
+								@stampedLine(stampedText{Before: "Next scheduled rebuild ~", At: page.AutoAlign.ViewingCycle.NextRunLabel})
 							}
 							if page.AutoAlign.ViewingCycle.TurnsAnalysed > 0 {
-								if page.AutoAlign.ViewingCycle.NextRunLabel != "" {
+								if !page.AutoAlign.ViewingCycle.NextRunLabel.IsZero() {
 									<span class="aa-cycle-sep">·</span>
 								}
 								Model snapshot: { fmt.Sprint(page.AutoAlign.ViewingCycle.SessionsAnalysed) } sessions, { fmt.Sprint(page.AutoAlign.ViewingCycle.TurnsAnalysed) } decisions
@@ -47,7 +47,8 @@ templ behaviourAutoAlignSection(page behaviourPage) {
 						</span>
 					} else {
 						<span class="aa-cycle-badge aa-cycle-badge--archived">
-							Archived cycle #{ fmt.Sprint(page.AutoAlign.ViewingCycle.ID) } · { page.AutoAlign.ViewingCycle.StartedLabel } – { page.AutoAlign.ViewingCycle.EndedLabel }
+							@stampedLine(stampedText{Before: "Archived cycle #" + fmt.Sprint(page.AutoAlign.ViewingCycle.ID) + " · ", At: page.AutoAlign.ViewingCycle.StartedLabel, After: " – "})
+							@localTime(page.AutoAlign.ViewingCycle.EndedLabel)
 						</span>
 						if page.AutoAlign.ViewingCycle.TurnsAnalysed > 0 {
 							<span class="aa-cycle-meta">Model snapshot: { fmt.Sprint(page.AutoAlign.ViewingCycle.SessionsAnalysed) } sessions, { fmt.Sprint(page.AutoAlign.ViewingCycle.TurnsAnalysed) } decisions</span>
@@ -65,9 +66,9 @@ templ behaviourAutoAlignSection(page behaviourPage) {
 						>
 							for _, c := range page.AutoAlign.Cycles {
 								if c.IsActive {
-									<option value="active" selected?={ c.Selected }>{ c.OptionLabel }</option>
+									<option value="active" selected?={ c.Selected } data-local-label={ c.OptionLocalLabel }>{ c.OptionLabel }</option>
 								} else {
-									<option value={ fmt.Sprint(c.ID) } selected?={ c.Selected }>{ c.OptionLabel }</option>
+									<option value={ fmt.Sprint(c.ID) } selected?={ c.Selected } data-local-label={ c.OptionLocalLabel }>{ c.OptionLabel }</option>
 								}
 							}
 						</select>
@@ -75,9 +76,11 @@ templ behaviourAutoAlignSection(page behaviourPage) {
 				}
 			</div>
 		}
-		if page.AutoAlign.EvaluatedBanner != "" {
+		if !page.AutoAlign.EvaluatedBanner.IsZero() {
 			<div class="settings-banner settings-banner--success aa-banner">
-				<span>{ page.AutoAlign.EvaluatedBanner }</span>
+				<span>
+					@stampedLine(page.AutoAlign.EvaluatedBanner)
+				</span>
 			</div>
 		}
 		<div class="beh-stats-strip aa-stats-strip">
@@ -123,11 +126,17 @@ templ behaviourAutoAlignSection(page behaviourPage) {
 					} else if page.AutoAlign.IsViewingActive {
 						<h3 class="settings-card-title">No new sessions yet in this cycle</h3>
 						<p class="settings-card-desc">
-							This active cycle started at <strong>{ page.AutoAlign.ViewingCycle.StartedLabel }</strong>. AutoAlign tracks only new agent turns arriving after that rebuild (historical pre-rebuild chats are not backfilled). As soon as you chat with a coding agent, predictions and side-by-side comparisons will appear here automatically.
+							This active cycle started at
+							<strong>
+								@localTime(page.AutoAlign.ViewingCycle.StartedLabel)
+							</strong>. AutoAlign tracks only new agent turns arriving after that rebuild (historical pre-rebuild chats are not backfilled). As soon as you chat with a coding agent, predictions and side-by-side comparisons will appear here automatically.
 						</p>
 					} else {
 						<h3 class="settings-card-title">No sessions recorded in Cycle #{ fmt.Sprint(page.AutoAlign.ViewingCycle.ID) }</h3>
-						<p class="settings-card-desc">No new agent turns arrived between { page.AutoAlign.ViewingCycle.StartedLabel } and { page.AutoAlign.ViewingCycle.EndedLabel }.</p>
+						<p class="settings-card-desc">
+							@stampedLine(stampedText{Before: "No new agent turns arrived between ", At: page.AutoAlign.ViewingCycle.StartedLabel, After: " and "})
+							@stampedLine(stampedText{At: page.AutoAlign.ViewingCycle.EndedLabel, After: "."})
+						</p>
 					}
 				</div>
 				if page.AutoAlign.IsViewingActive && page.AutoAlign.HasPastCycles && len(page.AutoAlign.Cycles) > 1 {
@@ -155,7 +164,10 @@ templ behaviourAutoAlignSection(page behaviourPage) {
 									<th>Turns</th>
 									<th>Steering match</th>
 									<th>Driver match</th>
-									<th>Updated</th>
+									<th>
+										Updated
+										@timeZoneAbbr()
+									</th>
 								</tr>
 							</thead>
 							<tbody>
@@ -205,7 +217,9 @@ templ behaviourAutoAlignSection(page behaviourPage) {
 												<span class="aa-match-sub">—</span>
 											}
 										</td>
-										<td class="aa-cell-time">{ row.LastUpdated }</td>
+										<td class="aa-cell-time">
+											@localTime(row.LastUpdated)
+										</td>
 									</tr>
 								}
 							</tbody>
@@ -272,8 +286,10 @@ templ autoAlignTurnCard(turn autoAlignTurnView) {
 				if turn.Phase != "" {
 					<span class="beh-chip">Phase: { turn.Phase }</span>
 				}
-				if turn.PredictedAt != "" {
-					<span class="aa-turn-time">Logged { turn.PredictedAt }</span>
+				if !turn.PredictedAt.IsZero() {
+					<span class="aa-turn-time">
+						@stampedLine(stampedText{Before: "Logged ", At: turn.PredictedAt})
+					</span>
 				}
 			</div>
 			<div class="aa-turn-head-right">
@@ -407,8 +423,10 @@ templ autoAlignTurnCard(turn autoAlignTurnView) {
 						</div>
 					</div>
 					<div class="aa-actual-foot">
-						if turn.EvaluatedAt != "" {
-							<span>Evaluated { turn.EvaluatedAt }</span>
+						if !turn.EvaluatedAt.IsZero() {
+							<span>
+								@stampedLine(stampedText{Before: "Evaluated ", At: turn.EvaluatedAt})
+							</span>
 						}
 						if turn.ActualSourceLabel != "" {
 							<span>·</span>

@@ -146,6 +146,7 @@ Run all: `make test`.
 ## Conventions
 
 - Logging via `log/slog`. Secrets only via env.
+- UI times (`internal-docs/ui-time-zones.md`): render a moment with `stampOf`/`stampRaw` and `localTime` or `stampedLine` (`internal/webserver/localtime.go`), never a formatted string. The page gets a `<time datetime>` in UTC; `uiassets/app.js` shows it in the browser's time zone and names that zone in the sidebar, in table headers, and in each time's tooltip, because the boot service's zone need not be the person's.
 - Tool SQLite access is read-only (`?mode=ro`). The Selfship database is read-write WAL with foreign keys.
 - Model output is structured JSON; Go validates and applies it.
 - Error wrapping with `%w` throughout.

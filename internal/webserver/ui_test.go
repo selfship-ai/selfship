@@ -76,7 +76,12 @@ func TestSessionUI(t *testing.T) {
 	if !strings.Contains(body, "Claude Code") || !strings.Contains(body, "#12") {
 		t.Fatalf("index missing session fields:\n%s", body)
 	}
-	for _, want := range []string{"<th>When</th>", "<th>Agent</th>", "<th>Session</th>"} {
+	for _, want := range []string{
+		"<th>When", "data-tz-abbr", "<th>Agent</th>", "<th>Session</th>",
+		// Times reach the browser in UTC; app.js shows them in its own zone and names it.
+		`<time class="local-time" datetime="2026-02-01T15:04:00Z">`,
+		`data-tz-note`,
+	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("index missing %q", want)
 		}

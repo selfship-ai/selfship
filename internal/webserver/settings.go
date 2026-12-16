@@ -17,21 +17,21 @@ import (
 )
 
 type settingsPage struct {
-	Agents        []settingsAgent
-	AgentsJSON    string
-	Current       evaluation.Settings
-	Doc           config.Document
-	Tools         []settingsTool
-	KeySaved      bool
-	Saved         bool
-	Error         string
-	Status        string
-	FixedCommand  string
-	FixedArgs     string
-	Custom        bool
-	SelectedModel string
-	CanRefresh    bool
-	UpdateStatus       string
+	Agents             []settingsAgent
+	AgentsJSON         string
+	Current            evaluation.Settings
+	Doc                config.Document
+	Tools              []settingsTool
+	KeySaved           bool
+	Saved              bool
+	Error              string
+	Status             string
+	FixedCommand       string
+	FixedArgs          string
+	Custom             bool
+	SelectedModel      string
+	CanRefresh         bool
+	UpdateStatus       stampedText
 	Labels             evaluation.LabelChoice
 	LabelsStatus       string
 	LabelProviders     []settingsLabelProvider
@@ -673,21 +673,24 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 // updateStatus describes the running version and the last release check.
-func updateStatus() string {
+func updateStatus() stampedText {
 	msg := "This is version " + version.Version + "."
 	if !update.IsRelease(version.Version) {
-		return msg + " Builds from source do not update themselves."
+		return plainText(msg + " Builds from source do not update themselves.")
 	}
 	st, err := update.LoadState(update.StatePath())
+	var out stampedText
 	switch {
 	case err != nil:
-		return msg
+		return plainText(msg)
 	case st.Pending != nil:
 		msg += " Version " + st.Pending.To + " is installed and starting."
 	case update.Newer(version.Version, st.Latest):
 		msg += " Version " + st.Latest + " is available."
 	case !st.CheckedAt.IsZero():
-		msg += " Up to date as of " + st.CheckedAt.Local().Format("2006-01-02 15:04") + "."
+		out.Before = msg + " Up to date as of "
+		out.At = stampOf(st.CheckedAt, timeStyleShort)
+		msg = "."
 	}
 	if st.Note != "" {
 		msg += " " + st.Note
@@ -695,5 +698,9 @@ func updateStatus() string {
 	if st.Error != "" {
 		msg += " " + st.Error
 	}
-	return msg
+	if out.At.IsZero() {
+		return plainText(msg)
+	}
+	out.After = msg
+	return out
 }

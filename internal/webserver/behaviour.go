@@ -20,11 +20,11 @@ type behaviourPage struct {
 	ProviderConfigured bool
 	ProviderLabel      string
 	Running            bool
-	RunningSince       string
+	RunningSince       stamp
 	Queued             bool
 	Started            bool
 	Notice             string
-	LastResult         string
+	LastResult         stampedText
 	HasData            bool
 	Summary            behaviour.Summary
 	TopWorkflows       []behaviour.Workflow
@@ -158,15 +158,18 @@ func (s *Server) loadBehaviourPage() (behaviourPage, error) {
 	}
 	page.Running = !run.StartedAt.IsZero() && run.StartedAt.After(run.FinishedAt)
 	if page.Running {
-		page.RunningSince = skillTime(run.StartedAt)
+		page.RunningSince = stampOf(run.StartedAt, timeStyleClock)
 	}
 	page.Queued = !page.Running && run.Requested
 	if run.Status == "error" && strings.TrimSpace(run.Error) != "" {
 		page.Notice = "Last pass failed: " + run.Error
 	}
 	if !run.LastSuccess.IsZero() {
-		page.LastResult = fmt.Sprintf("Last analysed %s · %d sessions · %d decisions",
-			skillTime(run.LastSuccess), run.SessionsAnalysed, run.TurnsAnalysed)
+		page.LastResult = stampedText{
+			Before: "Last analysed ",
+			At:     stampOf(run.LastSuccess, timeStyleClock),
+			After:  fmt.Sprintf(" · %d sessions · %d decisions", run.SessionsAnalysed, run.TurnsAnalysed),
+		}
 	}
 	if strings.TrimSpace(run.SummaryJSON) != "" {
 		if err := json.Unmarshal([]byte(run.SummaryJSON), &page.Summary); err == nil && page.Summary.TotalTurns > 0 {

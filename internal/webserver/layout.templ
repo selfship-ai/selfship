@@ -78,6 +78,7 @@ templ shell(title string, activeNav string) {
 								<span class="app-nav-label">Settings</span>
 							</a>
 						}
+						@timeZoneNote()
 						@sidebarVersion(version.Version)
 					</div>
 				</aside>
@@ -154,7 +155,10 @@ templ sessionsView(page sessionsPage) {
 				<table class="sessions-table table table-zebra">
 					<thead>
 						<tr>
-							<th>When</th>
+							<th>
+								When
+								@timeZoneAbbr()
+							</th>
 							<th>Agent</th>
 							<th>User</th>
 							<th>Session</th>
@@ -163,7 +167,9 @@ templ sessionsView(page sessionsPage) {
 					<tbody>
 						for _, row := range page.Rows {
 							<tr class="session">
-								<td class="whitespace-nowrap">{ row.When }</td>
+								<td class="whitespace-nowrap">
+									@localTime(stampRaw(row.At, timeStyleShort))
+								</td>
 								<td class="whitespace-nowrap">
 									<span class="session-agent">
 										{ row.Tool }
@@ -202,4 +208,15 @@ templ cloudIcon() {
 	<span class="cloud-badge" title="Cloud session" aria-label="Cloud session" role="img">
 		<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 12.5h7a3 3 0 0 0 .4-5.97A4 4 0 0 0 4.2 6.6 3 3 0 0 0 4.5 12.5z"></path></svg>
 	</span>
+}
+
+// timeZoneNote names the time zone the page's times are shown in. app.js
+// fills it in; without script the server's own zone applies.
+templ timeZoneNote() {
+	<p class="app-sidebar-tz" data-tz-note hidden>Times in <span data-tz-name></span></p>
+}
+
+// timeZoneAbbr is a short zone name for a table header, such as "(IST)".
+templ timeZoneAbbr() {
+	<span class="tz-abbr" data-tz-abbr></span>
 }

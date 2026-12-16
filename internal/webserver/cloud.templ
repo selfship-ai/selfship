@@ -182,8 +182,10 @@ templ cloudWaitBody(page cloudPage) {
 			if page.SessionHref != "" {
 				<p><a href={ templ.URL(page.SessionHref) }>Open the session</a></p>
 			}
-			if page.TelemetryAt != "" {
-				<p class="settings-card-desc">Telemetry last arrived { page.TelemetryAt }.</p>
+			if !page.TelemetryAt.IsZero() {
+				<p class="settings-card-desc">
+					@stampedLine(stampedText{Before: "Telemetry last arrived ", At: page.TelemetryAt, After: "."})
+				</p>
 			} else {
 				<p class="settings-card-desc">No telemetry has arrived. Who ran each session, its cost and tokens need the CLAUDE_CODE_ENABLE_TELEMETRY and OTEL lines.</p>
 			}

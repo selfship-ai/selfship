@@ -90,6 +90,7 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 		page.Rows = append(page.Rows, sessionRow{
 			ID:    sum.ID,
 			When:  formatWhen(activityAt(sum.Session)),
+			At:    activityAt(sum.Session),
 			Tool:  toolName(sum.Tool),
 			Title: title,
 			Meta:  listMeta(sum.Session),
@@ -185,6 +186,7 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 		Branch:    sess.Branch,
 		PRNumber:  sess.PRNumber,
 		When:      formatWhen(activityAt(*sess)),
+		At:        activityAt(*sess),
 		Turns:     groupTurns(msgs),
 		RunBy:     sess.HumanID,
 	}
@@ -221,6 +223,7 @@ type agentLink struct {
 type sessionRow struct {
 	ID    int64  `json:"id"`
 	When  string `json:"when"`
+	At    string `json:"at"`
 	Tool  string `json:"tool"`
 	Title string `json:"title"`
 	Meta  string `json:"meta"`
@@ -236,6 +239,7 @@ type sessionPage struct {
 	Branch    string     `json:"branch"`
 	PRNumber  string     `json:"prNumber"`
 	When      string     `json:"when"`
+	At        string     `json:"at"`
 	Turns     []turnView `json:"turns"`
 	Cloud     bool       `json:"cloud"`
 	// From OpenTelemetry, when the agent sent it.
@@ -250,6 +254,7 @@ type sessionPage struct {
 	Account         []factView `json:"account"`
 	Usage           []factView `json:"usage"`
 	TelemetrySeen   string     `json:"telemetrySeen"`
+	TelemetrySeenAt string     `json:"telemetrySeenAt"`
 }
 
 // factView is one label and value in a session detail group.
@@ -516,6 +521,7 @@ func applySessionTelemetry(page *sessionPage, tel *storage.SessionTelemetry) {
 	page.OrgID = tel.OrgID
 	page.RemoteSessionID = tel.RemoteSessionID
 	page.TelemetrySeen = formatWhen(tel.LastSeenAt)
+	page.TelemetrySeenAt = tel.LastSeenAt
 	if page.TelemetrySeen == "" {
 		page.TelemetrySeen = tel.LastSeenAt
 	}

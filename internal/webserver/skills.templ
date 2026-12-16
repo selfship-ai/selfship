@@ -17,7 +17,9 @@ templ skillsPageView(page skillsPage) {
 			}
 			<div id="skill-status" data-poll?={ page.ModelConfigured && (page.Running || page.Queued) }>
 				if page.ModelConfigured && page.Running {
-					<p class="settings-card-desc">Analysing your chats since { page.RunningSince }.</p>
+					<p class="settings-card-desc">
+						@stampedLine(stampedText{Before: "Analysing your chats since ", At: page.RunningSince, After: "."})
+					</p>
 				} else if page.ModelConfigured && page.Queued {
 					<p class="settings-card-desc">Analysis is queued and starts within a minute.</p>
 				} else if (page.Started || page.Queued) && !page.ModelConfigured && page.Notice == "" {
@@ -26,8 +28,10 @@ templ skillsPageView(page skillsPage) {
 				if page.Notice != "" {
 					<p class="settings-card-desc">{ page.Notice }</p>
 				}
-				if page.LastResult != "" {
-					<p class="settings-hint">{ page.LastResult }</p>
+				if !page.LastResult.IsZero() {
+					<p class="settings-hint">
+						@stampedLine(page.LastResult)
+					</p>
 				}
 			</div>
 			<div id="skill-lists">
