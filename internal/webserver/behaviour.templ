@@ -10,7 +10,7 @@ templ behaviourPageView(page behaviourPage) {
 	@shell("Behaviour · Selfship", "behaviour") {
 		<div class="settings-page beh-page">
 			<div class="settings-layout">
-				<aside class="beh-side">
+				<aside class="beh-side" id="beh-side">
 					if len(page.People) > 1 {
 						@behaviourPersonPicker(page)
 					}

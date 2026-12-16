@@ -122,19 +122,22 @@ func (s *Server) setPerson(page *behaviourPage, person string) {
 		add(page.Person, "")
 	}
 	// An unlisted email is shown by its local part in the narrow picker,
-	// unless two people share one; the page title keeps the whole address.
-	local := map[string]int{}
+	// unless that would match another entry's label (another email with the
+	// same local part, or a listed name); the page title keeps the address.
+	seen := map[string]int{}
 	for _, e := range order {
 		if e.name == "" {
 			e.name = strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(e.key, "person:"), "email:"), "account:")
 		}
 		if strings.HasPrefix(e.key, "email:") {
-			local[emailLocal(e.name)]++
+			seen[strings.ToLower(emailLocal(e.name))]++
+		} else {
+			seen[strings.ToLower(e.name)]++
 		}
 	}
 	for _, e := range order {
 		label := e.name
-		if strings.HasPrefix(e.key, "email:") && local[emailLocal(e.name)] == 1 {
+		if strings.HasPrefix(e.key, "email:") && seen[strings.ToLower(emailLocal(e.name))] == 1 {
 			label = emailLocal(e.name)
 		}
 		sel := e.key == page.Person

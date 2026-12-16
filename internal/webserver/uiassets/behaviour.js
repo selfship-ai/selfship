@@ -113,6 +113,10 @@
         const nextStatus = doc.getElementById("behaviour-status");
         const nextContent = doc.getElementById("behaviour-content");
         const curContent = document.getElementById("behaviour-content");
+        // The person picker's counts change when a pass finishes.
+        const nextSide = doc.getElementById("beh-side");
+        const curSide = document.getElementById("beh-side");
+        if (nextSide && curSide && curSide.isConnected) curSide.replaceWith(nextSide);
         if (nextStatus && curStatus.isConnected) curStatus.replaceWith(nextStatus);
         if (nextContent && curContent && curContent.isConnected) curContent.replaceWith(nextContent);
         if (!nextStatus || !nextStatus.hasAttribute("data-poll")) {

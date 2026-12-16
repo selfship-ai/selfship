@@ -175,3 +175,39 @@ func TestAutoAlignCyclePickerActiveValue(t *testing.T) {
 		t.Error("cycle=active does not show the active cycle")
 	}
 }
+
+func TestPersonPickerKeepsWholeEmailWhenShortFormClashes(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	cfg := apphome.In(home, "config.yml")
+	if err := os.MkdirAll(filepath.Dir(cfg), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg, []byte("people:\n  - name: Bo\n    emails: [bo@work.example]\n    unknown: true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	for _, s := range []storage.Session{
+		{Tool: "claude_code", SessionID: "s1", HumanID: "bo@work.example"},
+		{Tool: "claude_code", SessionID: "s2", HumanID: "bo@side.example"},
+		{Tool: "claude_code", SessionID: "s3", HumanID: "cy@side.example"},
+	} {
+		if _, err := store.UpsertSession(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.FinishBehaviourRun(time.Now().UTC(), 0, "ok", "", 0, 0, "{}"); err != nil {
+		t.Fatal(err)
+	}
+	h := New("127.0.0.1:0", store, nil, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler()
+	body := getBehaviour(t, h, "/behaviour")
+	for _, want := range []string{`>Bo</option>`, `>bo@side.example</option>`, `>cy</option>`, `id="beh-side"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("picker missing %q", want)
+		}
+	}
+}

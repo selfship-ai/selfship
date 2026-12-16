@@ -47,7 +47,7 @@ func behaviourPageView(page behaviourPage) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"settings-page beh-page\"><div class=\"settings-layout\"><aside class=\"beh-side\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"settings-page beh-page\"><div class=\"settings-layout\"><aside class=\"beh-side\" id=\"beh-side\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
