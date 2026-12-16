@@ -152,12 +152,12 @@ func TestAutoAlignCycleUIEmptyStateHistoryAndReset(t *testing.T) {
 	for _, want := range []string{
 		"Sessions in active cycle",
 		"Turn-by-turn audit",
-		"System AutoAlign",
-		"Actual Human Action",
+		"Selfship predicted",
+		"You actually",
 		"Correct / reject",
 		"Distrust or error",
-		"Steering Top-1 Hit",
-		"Pending human reply",
+		"Top guess right",
+		"Waiting for your reply",
 		"Open session →",
 	} {
 		if !strings.Contains(body, want) {
@@ -173,7 +173,7 @@ func TestAutoAlignCycleUIEmptyStateHistoryAndReset(t *testing.T) {
 	if partRec.Code != http.StatusOK {
 		t.Fatalf("GET /behaviour/autoalign/session = %d", partRec.Code)
 	}
-	if !strings.Contains(partRec.Body.String(), "System AutoAlign") || !strings.Contains(partRec.Body.String(), "No, fix the failing test first") {
+	if !strings.Contains(partRec.Body.String(), "Selfship predicted") || !strings.Contains(partRec.Body.String(), "No, fix the failing test first") {
 		t.Fatalf("partial missing expected side-by-side turn content")
 	}
 
@@ -209,7 +209,7 @@ func TestAutoAlignCycleUIEmptyStateHistoryAndReset(t *testing.T) {
 		fmt.Sprintf("Archived cycle #%d", cycle1.ID),
 		"Back to active cycle →",
 		"Implement AutoAlign cycle header",
-		"System AutoAlign",
+		"Selfship predicted",
 	} {
 		if !strings.Contains(histBody, want) {
 			t.Errorf("archived cycle page missing %q", want)
@@ -310,4 +310,56 @@ func TestRealtimeCloudIngestTriggersAutoAlignInActiveCycle(t *testing.T) {
 	}
 	finalRow, _ := store.GetAutoAlignTurn(cycle.ID, "cursor", "rt-live-1", 1)
 	t.Fatalf("expected AutoAlign row to flip to evaluated after human reply, got %+v", finalRow)
+}
+
+func TestDisplayUserTextShowsSkillRunByName(t *testing.T) {
+	cases := map[string]string{
+		"Base directory for this skill: /Users/x/.claude/skills/double-check # Double Check Before declaring…": "/double-check (skill)",
+		"Base directory for this skill:":     "Ran a skill",
+		"commit on main, push":               "commit on main, push",
+		"see Base directory for this skill:": "see Base directory for this skill:",
+	}
+	for in, want := range cases {
+		if got := displayUserText(in); got != want {
+			t.Errorf("displayUserText(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestAutoAlignVerdictAndRowResult(t *testing.T) {
+	choices := []behaviour.ChoiceProb{{Key: "a"}, {Key: "b"}, {Key: "c"}}
+	if got := choiceRank(choices, "b"); got != 2 {
+		t.Fatalf("choiceRank b = %d, want 2", got)
+	}
+	if got := choiceRank(choices, "z"); got != 0 {
+		t.Fatalf("choiceRank z = %d, want 0", got)
+	}
+	if got := autoAlignRowResult(false, true, 2).Text; got != "≈ Guess #2" {
+		t.Errorf("rank 2 result = %q", got)
+	}
+	if got := autoAlignRowResult(false, true, 0).Text; got != "✗ Missed" {
+		t.Errorf("miss result = %q", got)
+	}
+	if got := autoAlignRowResult(false, false, 1).Text; got != "Not scored" {
+		t.Errorf("unscored result = %q", got)
+	}
+
+	both := autoAlignVerdict(autoAlignTurnView{HitDTypeTop1: true, HasActualWhy: true, HitWhyTop1: true})
+	if both.Text != "Top guess right" || !strings.Contains(both.Class, "hit") {
+		t.Errorf("both right = %+v", both)
+	}
+	near := autoAlignVerdict(autoAlignTurnView{HitDTypeTop3: true, HasActualWhy: true, HitWhyTop3: true})
+	if near.Text != "Close: in top 3" || !strings.Contains(near.Class, "near") {
+		t.Errorf("top-3 only = %+v", near)
+	}
+	moveOnly := autoAlignVerdict(autoAlignTurnView{HitDTypeTop1: true})
+	if moveOnly.Text != "Top guess right" {
+		t.Errorf("unscored reason = %+v", moveOnly)
+	}
+	if part := autoAlignVerdict(autoAlignTurnView{HitDTypeTop1: true, HasActualWhy: true}); part.Text != "Partly right" {
+		t.Errorf("one of two = %+v", part)
+	}
+	if p := autoAlignVerdict(autoAlignTurnView{IsPending: true}); p.Text != "Waiting for your reply" {
+		t.Errorf("pending = %+v", p)
+	}
 }
