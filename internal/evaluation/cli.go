@@ -185,7 +185,9 @@ func runCLIOnce(ctx context.Context, id, bin, model, system, user string) (strin
 // claudeSettings turns off hooks for the evaluation call. Selfship's own Stop
 // hook is an HTTP hook, so SELFSHIP_EVALUATION cannot suppress it, and the
 // session is not persisted, so a captured hook would point at no transcript.
-const claudeSettings = `{"disableAllHooks":true}`
+// Telemetry is off for the same reason: selfship init may have turned it on in
+// ~/.claude/settings.json, and command-line settings win over that file.
+const claudeSettings = `{"disableAllHooks":true,"env":{"CLAUDE_CODE_ENABLE_TELEMETRY":"0"}}`
 
 func cliEnv(id string) []string {
 	var env []string

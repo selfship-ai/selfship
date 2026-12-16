@@ -17,6 +17,16 @@ selfship version
 
 After init, use your coding agent as usual. Selfship records each session locally.
 
+## Claude Code usage
+
+`selfship init` asks whether to record who ran each Claude Code session, what it cost and how many tokens it used. Say yes and Selfship turns on Claude Code's OpenTelemetry export and points it at the daemon. The session page then shows the account, where the session started (CLI, desktop app or IDE), cost and tokens. Prompt and response text is not sent: the hook already records the chat.
+
+The settings go in the `env` block of `~/.claude/settings.json`, which Claude Code reads in the CLI, the desktop app's Code tab and the IDE extensions. Sessions that were already open start sending after a restart. The block holds the ingest key (see `selfship ingest-key`), so init makes the file readable only by you. `selfship ingest-key --rotate` updates the key there too.
+
+Init leaves telemetry alone when Claude Code already sends it somewhere else, in `~/.claude/settings.json` or in a managed settings file, because Claude Code sends to one place. It cannot see managed settings that your claude.ai organization pushes to Claude Code; if those set an exporter, they win.
+
+To turn it off, delete the `CLAUDE_CODE_ENABLE_TELEMETRY` and `OTEL_*` entries from that `env` block. `selfship uninstall` removes them.
+
 ## The local UI
 
 Open `http://127.0.0.1:45117`:

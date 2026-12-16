@@ -16,6 +16,7 @@ import (
 
 	"github.com/selfship-ai/selfship/internal/config"
 	"github.com/selfship-ai/selfship/internal/evaluation"
+	"github.com/selfship-ai/selfship/internal/ingestkey"
 	initpkg "github.com/selfship-ai/selfship/internal/init"
 	"github.com/selfship-ai/selfship/internal/version"
 	"github.com/selfship-ai/selfship/pkg/extract"
@@ -153,6 +154,7 @@ func runInit() int {
 		return 1
 	}
 	fmt.Println("  Hooks installed.")
+	promptClaudeTelemetry(reader, enabledTools, webserverAddr)
 
 	fmt.Println("Writing config...")
 	prevEval, _ := evaluation.Load()
@@ -189,6 +191,40 @@ func runInit() int {
 		fmt.Println("\nInit complete.")
 	}
 	return 0
+}
+
+// promptClaudeTelemetry offers to send Claude Code's OpenTelemetry events to
+// the daemon, which adds who ran each session, its cost and its tokens. A
+// failure here is reported and init carries on: hooks already capture chats.
+func promptClaudeTelemetry(reader *bufio.Reader, tools []initpkg.Tool, webserverAddr string) {
+	var claude *initpkg.Tool
+	for i := range tools {
+		if tools[i].Name == "claude_code" {
+			claude = &tools[i]
+		}
+	}
+	if claude == nil {
+		return
+	}
+	fmt.Print("\nRecord who ran each Claude Code session, its cost and its tokens (CLI and desktop app)? Prompts are not sent. (Y/n): ")
+	if !answeredYes(trim(readLine(reader))) {
+		fmt.Println("  Claude Code telemetry left off.")
+		return
+	}
+	key, err := ingestkey.Ensure()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "  Claude Code telemetry not set up: %v\n", err)
+		return
+	}
+	res, err := initpkg.InstallClaudeTelemetry(claude.HomeDir, webserverAddr, key)
+	switch {
+	case err != nil:
+		fmt.Fprintf(os.Stderr, "  Claude Code telemetry not set up: %v\n", err)
+	case res.Skipped != "":
+		fmt.Printf("  Claude Code telemetry not set up: %s, and Claude Code sends to one place.\n", res.Skipped)
+	default:
+		fmt.Println("  Claude Code telemetry on. New Claude Code sessions send it; open ones need a restart.")
+	}
 }
 
 func promptImportPrevious(reader *bufio.Reader) bool {

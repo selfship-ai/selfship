@@ -50,7 +50,7 @@ If `selfship` is already on your PATH:
 selfship uninstall
 ```
 
-That stops the boot service, removes the hook and MCP entries Selfship added, and deletes `~/.selfship/sship-oss`, the log file, and the `selfship` command. `selfship uninstall` asks before it deletes anything. The install-script command does not ask again.
+That stops the boot service, removes the hook, MCP and Claude Code telemetry entries Selfship added, and deletes `~/.selfship/sship-oss`, the log file, and the `selfship` command. `selfship uninstall` asks before it deletes anything. The install-script command does not ask again.
 
 ## Build from source
 
