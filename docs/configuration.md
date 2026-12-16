@@ -36,6 +36,23 @@ labels:
   model: typesafe/jev-1.14   # optional; defaults to the provider's first model
 ```
 
+## People
+
+Sessions can come from several people, and one person may work under more than one email or account. The `people:` list says which identities belong to one person, so the [Behaviour](behaviour.md#one-person-at-a-time) page can learn each person separately:
+
+```yaml
+people:
+  - name: Ana
+    emails: [ana@work.example, ana@side.example]   # case does not matter
+    account_ids: [user_01ABC]                       # matched against a session's account id
+    unknown: true                                   # also claims sessions with no email or account id
+```
+
+- A session goes to the person who lists its email, otherwise its account id. A session no one lists counts as its own person, named by its email or account id.
+- At most one person can set `unknown: true`. Use it for yourself on your own machine: local Cursor, Hermes, Codex, and Goose sessions usually carry no identity. It also claims sessions posted through cloud ingest without one.
+- An email or account id can belong to one person only. Selfship refuses a list that breaks this and logs why, then treats every identity as its own person until the file is fixed.
+- Edit the file by hand. Settings saves and `selfship init` keep the section. A change applies from the next behaviour pass.
+
 ## Environment overrides
 
 Environment variables override `config.yml` and key files (useful under `selfship dev` or hosted deployments):

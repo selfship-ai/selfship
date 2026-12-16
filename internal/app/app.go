@@ -18,6 +18,7 @@ import (
 	"github.com/selfship-ai/selfship/internal/webserver"
 	"github.com/selfship-ai/selfship/pkg/behaviour"
 	"github.com/selfship-ai/selfship/pkg/inference"
+	"github.com/selfship-ai/selfship/pkg/people"
 	"github.com/selfship-ai/selfship/pkg/skills"
 	"github.com/selfship-ai/selfship/pkg/storage"
 )
@@ -63,6 +64,10 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	behaviour.SetClient(func() (inference.ChoiceClient, string, string, error) {
 		client, choice, err := evaluation.DecisionClient(evaluation.ConfigPath())
 		return client, choice.Provider, choice.Model, err
+	})
+	// People follow the people: list in config.yml, read again for every pass.
+	behaviour.SetPeople(func() (*people.Directory, error) {
+		return config.LoadPeople(evaluation.ConfigPath())
 	})
 	skills.SetOnPassComplete(func() {
 		_ = store.RequestBehaviourAnalysis()

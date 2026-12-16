@@ -107,8 +107,12 @@ func runOnce(ctx context.Context, store *storage.Store, logger *slog.Logger) {
 		logger.Warn("behaviour: start run", "error", err)
 		return
 	}
+	if _, err := currentPeople(); err != nil {
+		logger.Warn("behaviour: people list unreadable; each email or account id is its own person", "error", err)
+	}
 
-	summary, newCalls, err := Analyse(ctx, store, client, provider, model)
+	result, newCalls, err := AnalysePeople(ctx, store, client, provider, model)
+	summary := result.All
 	doneAt := time.Now().UTC()
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
@@ -127,6 +131,32 @@ func runOnce(ctx context.Context, store *storage.Store, logger *slog.Logger) {
 		return
 	}
 
+	people := make([]storage.BehaviourPerson, 0, len(result.People))
+	for _, p := range result.People {
+		b, err := json.Marshal(p.Summary)
+		if err != nil {
+			logger.Warn("behaviour: encode person summary", "person", p.Person.Key, "error", err)
+			continue
+		}
+		people = append(people, storage.BehaviourPerson{
+			Person:      p.Person.Key,
+			Name:        p.Person.Name,
+			Listed:      p.Person.Listed,
+			Sessions:    p.Summary.Sessions,
+			Turns:       p.Summary.DecisionTurns,
+			SummaryJSON: string(b),
+		})
+	}
+	if err := store.ReplaceBehaviourPeople(people); err != nil {
+		logger.Warn("behaviour: store per-person summaries", "error", err)
+	}
+	dir, _ := currentPeople()
+	if n, err := fillAutoAlignPeople(store, dir); err != nil {
+		logger.Warn("behaviour: fill autoalign people", "error", err)
+	} else if n > 0 {
+		logger.Info("behaviour: gave earlier autoalign sessions a person", "sessions", n)
+	}
+
 	// Capture the closing AutoAlign cycle before FinishBehaviourRun closes it
 	// and opens the fresh active cycle anchored at doneAt.
 	closingCycle, _ := store.ActiveAutoAlignCycle()
@@ -141,6 +171,7 @@ func runOnce(ctx context.Context, store *storage.Store, logger *slog.Logger) {
 		"sessions", summary.Sessions,
 		"decisions", summary.DecisionTurns,
 		"workflows", len(summary.Workflows),
+		"people", len(result.People),
 		"new_calls", newCalls,
 		"duration", doneAt.Sub(now).Round(time.Millisecond).String(),
 	)

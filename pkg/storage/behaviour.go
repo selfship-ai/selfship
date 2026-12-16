@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"database/sql"
 	"fmt"
 	"time"
 )
@@ -31,6 +32,25 @@ type BehaviourTurn struct {
 	Phase      string
 	DType      string
 	Why        string
+	// Person is the pkg/people key of the session's person.
+	Person string
+}
+
+// BehaviourPerson is one person's behaviour summary from the latest pass.
+type BehaviourPerson struct {
+	Person      string
+	Name        string
+	Listed      bool
+	Sessions    int
+	Turns       int
+	SummaryJSON string
+}
+
+// SessionIdentity is what a session records about who ran it.
+type SessionIdentity struct {
+	Email       string
+	HumanID     string
+	AccountUUID string
 }
 
 // BehaviourRunState reads the singleton behaviour_runs row.
@@ -154,14 +174,14 @@ func (s *Store) ReplaceBehaviourTurns(turns []BehaviourTurn) error {
 		return fmt.Errorf("storage: clear behaviour turns: %w", err)
 	}
 	stmt, err := tx.Prepare(`INSERT INTO behaviour_turns(
-		tool, session_id, idx, started_at, prev_intent, intent, prev_failed, phase, dtype, why)
-		VALUES (?,?,?,?,?,?,?,?,?,?)`)
+		tool, session_id, idx, started_at, prev_intent, intent, prev_failed, phase, dtype, why, person)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
 	if err != nil {
 		return fmt.Errorf("storage: prepare behaviour turns: %w", err)
 	}
 	defer stmt.Close()
 	for _, t := range turns {
-		if _, err := stmt.Exec(t.Tool, t.SessionID, t.Idx, t.StartedAt, t.PrevIntent, t.Intent, t.PrevFailed, t.Phase, t.DType, t.Why); err != nil {
+		if _, err := stmt.Exec(t.Tool, t.SessionID, t.Idx, t.StartedAt, t.PrevIntent, t.Intent, t.PrevFailed, t.Phase, t.DType, t.Why, t.Person); err != nil {
 			return fmt.Errorf("storage: insert behaviour turn: %w", err)
 		}
 	}
@@ -169,6 +189,100 @@ func (s *Store) ReplaceBehaviourTurns(turns []BehaviourTurn) error {
 		return fmt.Errorf("storage: commit behaviour turns: %w", err)
 	}
 	return nil
+}
+
+// ReplaceBehaviourPeople replaces the per-person summaries with people.
+func (s *Store) ReplaceBehaviourPeople(people []BehaviourPerson) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("storage: begin behaviour people: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM behaviour_people`); err != nil {
+		return fmt.Errorf("storage: clear behaviour people: %w", err)
+	}
+	for _, p := range people {
+		if _, err := tx.Exec(`INSERT INTO behaviour_people(person, name, listed, sessions, turns, summary_json)
+			VALUES (?,?,?,?,?,?)`, p.Person, p.Name, boolInt(p.Listed), p.Sessions, p.Turns, p.SummaryJSON); err != nil {
+			return fmt.Errorf("storage: insert behaviour person: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("storage: commit behaviour people: %w", err)
+	}
+	return nil
+}
+
+// ListBehaviourPeople returns the per-person summaries, people with more
+// decision turns first. summary_json is left out; read it with GetBehaviourPerson.
+func (s *Store) ListBehaviourPeople() ([]BehaviourPerson, error) {
+	rows, err := s.db.Query(`SELECT person, name, listed, sessions, turns FROM behaviour_people
+		ORDER BY turns DESC, name, person`)
+	if err != nil {
+		return nil, fmt.Errorf("storage: list behaviour people: %w", err)
+	}
+	defer rows.Close()
+	var out []BehaviourPerson
+	for rows.Next() {
+		var p BehaviourPerson
+		var listed int
+		if err := rows.Scan(&p.Person, &p.Name, &listed, &p.Sessions, &p.Turns); err != nil {
+			return nil, err
+		}
+		p.Listed = listed != 0
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// GetBehaviourPerson returns one person's summary, or nil when the last pass
+// stored none for that key.
+func (s *Store) GetBehaviourPerson(person string) (*BehaviourPerson, error) {
+	var p BehaviourPerson
+	var listed int
+	err := s.db.QueryRow(`SELECT person, name, listed, sessions, turns, summary_json FROM behaviour_people WHERE person = ?`, person).
+		Scan(&p.Person, &p.Name, &listed, &p.Sessions, &p.Turns, &p.SummaryJSON)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("storage: get behaviour person: %w", err)
+	}
+	p.Listed = listed != 0
+	return &p, nil
+}
+
+// SessionIdentities returns every session's identity keyed by "tool\x00session_id".
+func (s *Store) SessionIdentities() (map[string]SessionIdentity, error) {
+	rows, err := s.db.Query(`SELECT tool, session_id, COALESCE(user_email, ''), COALESCE(human_id, ''), COALESCE(account_uuid, '') FROM sessions`)
+	if err != nil {
+		return nil, fmt.Errorf("storage: session identities: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]SessionIdentity{}
+	for rows.Next() {
+		var tool, sid string
+		var id SessionIdentity
+		if err := rows.Scan(&tool, &sid, &id.Email, &id.HumanID, &id.AccountUUID); err != nil {
+			return nil, err
+		}
+		out[tool+"\x00"+sid] = id
+	}
+	return out, rows.Err()
+}
+
+// SessionIdentityOf returns one session's identity; a missing session has none.
+func (s *Store) SessionIdentityOf(tool, sessionID string) (SessionIdentity, error) {
+	var id SessionIdentity
+	err := s.db.QueryRow(`SELECT COALESCE(user_email, ''), COALESCE(human_id, ''), COALESCE(account_uuid, '')
+		FROM sessions WHERE tool = ? AND session_id = ?`, tool, sessionID).Scan(&id.Email, &id.HumanID, &id.AccountUUID)
+	if err == sql.ErrNoRows {
+		return SessionIdentity{}, nil
+	}
+	if err != nil {
+		return SessionIdentity{}, fmt.Errorf("storage: session identity: %w", err)
+	}
+	return id, nil
 }
 
 // SessionStartTimes returns a map of "tool\x00session_id" -> best available timestamp.
@@ -230,7 +344,7 @@ func (s *Store) AllActivityForBehaviour() ([]SpokenRow, error) {
 // chronologically by session start time and turn index.
 func (s *Store) ListBehaviourTurns() ([]BehaviourTurn, error) {
 	rows, err := s.db.Query(`
-		SELECT tool, session_id, idx, started_at, prev_intent, intent, prev_failed, phase, dtype, why
+		SELECT tool, session_id, idx, started_at, prev_intent, intent, prev_failed, phase, dtype, why, person
 		FROM behaviour_turns
 		ORDER BY started_at, tool, session_id, idx`)
 	if err != nil {
@@ -242,7 +356,7 @@ func (s *Store) ListBehaviourTurns() ([]BehaviourTurn, error) {
 		var t BehaviourTurn
 		if err := rows.Scan(
 			&t.Tool, &t.SessionID, &t.Idx, &t.StartedAt,
-			&t.PrevIntent, &t.Intent, &t.PrevFailed, &t.Phase, &t.DType, &t.Why,
+			&t.PrevIntent, &t.Intent, &t.PrevFailed, &t.Phase, &t.DType, &t.Why, &t.Person,
 		); err != nil {
 			return nil, err
 		}

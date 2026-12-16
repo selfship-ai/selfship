@@ -101,17 +101,43 @@ func lookupCached(store *storage.Store, q, state, instr string) string {
 	return c
 }
 
+// PersonSummary is one person's behaviour from a pass.
+type PersonSummary struct {
+	Person  Person
+	Summary Summary
+}
+
+// Result is a pass's behaviour for everyone together and for each person,
+// people with more decision turns first.
+type Result struct {
+	All    Summary
+	People []PersonSummary
+}
+
 // Analyse runs an incremental behaviour pass over all multi-turn sessions in store,
 // caching every decision-model call in behaviour_labels, storing behaviour_turns,
 // and returning the computed Summary.
 func Analyse(ctx context.Context, store *storage.Store, client inference.ChoiceClient, provider, model string) (Summary, int, error) {
+	res, n, err := AnalysePeople(ctx, store, client, provider, model)
+	return res.All, n, err
+}
+
+// AnalysePeople is Analyse that also builds one Summary per person. Each turn
+// is stored with its session's person, resolved with the list SetPeople gives.
+// Labels are shared: a turn is labelled once whoever it belongs to.
+func AnalysePeople(ctx context.Context, store *storage.Store, client inference.ChoiceClient, provider, model string) (Result, int, error) {
 	startTimes, err := store.SessionStartTimes()
 	if err != nil {
-		return Summary{}, 0, err
+		return Result{}, 0, err
 	}
+	identities, err := store.SessionIdentities()
+	if err != nil {
+		return Result{}, 0, err
+	}
+	dir, _ := currentPeople()
 	rows, err := store.AllActivityForBehaviour()
 	if err != nil {
-		return Summary{}, 0, err
+		return Result{}, 0, err
 	}
 	turnRows := make([]skills.TurnRow, len(rows))
 	for i, r := range rows {
@@ -134,6 +160,7 @@ func Analyse(ctx context.Context, store *storage.Store, client inference.ChoiceC
 	type sessionSteps struct {
 		tool, sid, started string
 		steps              []skills.Step
+		person             Person
 	}
 	var sessions []sessionSteps
 	for _, d := range dialogues {
@@ -152,6 +179,7 @@ func Analyse(ctx context.Context, store *storage.Store, client inference.ChoiceC
 			sid:     d.SessionID,
 			started: startTimes[d.Tool+"\x00"+d.SessionID],
 			steps:   steps,
+			person:  personOf(dir, identities[d.Tool+"\x00"+d.SessionID]),
 		})
 	}
 
@@ -170,7 +198,7 @@ func Analyse(ctx context.Context, store *storage.Store, client inference.ChoiceC
 	}
 	newCalls1, err := runLabelJobs(ctx, store, client, stage1)
 	if err != nil {
-		return Summary{}, newCalls1, err
+		return Result{}, newCalls1, err
 	}
 
 	// Stage 2: why on every substantive decision turn (dtype != none).
@@ -190,7 +218,7 @@ func Analyse(ctx context.Context, store *storage.Store, client inference.ChoiceC
 	}
 	newCalls2, err := runLabelJobs(ctx, store, client, stage2)
 	if err != nil {
-		return Summary{}, newCalls1 + newCalls2, err
+		return Result{}, newCalls1 + newCalls2, err
 	}
 
 	// Collect materialized turns and intent sequences.
@@ -236,16 +264,54 @@ func Analyse(ctx context.Context, store *storage.Store, client inference.ChoiceC
 				Phase:      phaseOf(i),
 				DType:      dt,
 				Why:        why,
+				Person:     se.person.Key,
 			})
 		}
 	}
 
 	if err := store.ReplaceBehaviourTurns(storedTurns); err != nil {
-		return Summary{}, newCalls1 + newCalls2, err
+		return Result{}, newCalls1 + newCalls2, err
 	}
 
-	summary := buildSummary(len(sessions), storedTurns, intentSeqs, provider, model)
-	return summary, newCalls1 + newCalls2, nil
+	res := Result{All: buildSummary(len(sessions), storedTurns, intentSeqs, provider, model)}
+
+	type group struct {
+		person   Person
+		sessions int
+		turns    []storage.BehaviourTurn
+		seqs     map[string][]string
+	}
+	groups := map[string]*group{}
+	var order []string
+	for _, se := range sessions {
+		g := groups[se.person.Key]
+		if g == nil {
+			g = &group{person: se.person, seqs: map[string][]string{}}
+			groups[se.person.Key] = g
+			order = append(order, se.person.Key)
+		}
+		g.sessions++
+		sessKey := se.tool + "\x00" + se.sid
+		if seq, ok := intentSeqs[sessKey]; ok {
+			g.seqs[sessKey] = seq
+		}
+	}
+	for _, t := range storedTurns {
+		if g := groups[t.Person]; g != nil {
+			g.turns = append(g.turns, t)
+		}
+	}
+	for _, k := range order {
+		g := groups[k]
+		res.People = append(res.People, PersonSummary{
+			Person:  g.person,
+			Summary: buildSummary(g.sessions, g.turns, g.seqs, provider, model),
+		})
+	}
+	sort.SliceStable(res.People, func(i, j int) bool {
+		return res.People[i].Summary.TotalTurns > res.People[j].Summary.TotalTurns
+	})
+	return res, newCalls1 + newCalls2, nil
 }
 
 func runLabelJobs(ctx context.Context, store *storage.Store, client inference.ChoiceClient, all []labelJob) (int, error) {

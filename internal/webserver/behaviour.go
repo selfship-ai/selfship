@@ -33,6 +33,14 @@ type behaviourPage struct {
 	HasHoldout         bool
 	Holdout            behaviour.HoldoutMetrics
 	AutoAlign          autoAlignData
+	// Person is the pkg/people key shown, or "" for everyone. PersonQuery is
+	// the value links and forms carry ("all" for everyone).
+	Person      string
+	PersonQuery string
+	PersonName  string
+	People      []personOption
+	// PersonMissing is set when the last pass stored no summary for Person.
+	PersonMissing bool
 }
 
 func (s *Server) handleBehaviour(w http.ResponseWriter, r *http.Request) {
@@ -48,7 +56,7 @@ func (s *Server) renderBehaviourPage(w http.ResponseWriter, r *http.Request, vie
 		http.Error(w, "store unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	page, err := s.loadBehaviourPage()
+	page, err := s.loadBehaviourPage(requestedPerson(r))
 	if err != nil {
 		http.Error(w, "failed to load behaviour", http.StatusInternalServerError)
 		return
@@ -68,7 +76,7 @@ func (s *Server) handleBehaviourAnalyse(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	behaviour.Wake()
-	http.Redirect(w, r, "/behaviour?started=1", http.StatusSeeOther)
+	http.Redirect(w, r, withPerson("/behaviour?started=1", strings.TrimSpace(r.FormValue("person"))), http.StatusSeeOther)
 }
 
 func (s *Server) handleBehaviourPredict(w http.ResponseWriter, r *http.Request) {
@@ -107,7 +115,7 @@ func (s *Server) handleBehaviourPredict(w http.ResponseWriter, r *http.Request) 
 			client = c
 		}
 	}
-	pred, err := behaviour.Predict(r.Context(), s.store, client, req)
+	pred, err := behaviour.PredictFor(r.Context(), s.store, client, personKey(requestedPerson(r)), req)
 	if err != nil {
 		http.Error(w, "prediction failed: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -138,15 +146,16 @@ func (s *Server) handleBehaviourReplay(w http.ResponseWriter, r *http.Request) {
 			client = c
 		}
 	}
-	rc, err := behaviour.SampleReplay(r.Context(), s.store, client, mode, idx)
+	person := strings.TrimSpace(r.FormValue("person"))
+	rc, err := behaviour.SampleReplayFor(r.Context(), s.store, client, personKey(requestedPerson(r)), mode, idx)
 	if err != nil {
 		renderPage(w, r, http.StatusOK, behaviourVerifyError(err.Error()))
 		return
 	}
-	renderPage(w, r, http.StatusOK, behaviourReplayResult(rc, mode))
+	renderPage(w, r, http.StatusOK, behaviourReplayResult(rc, mode, person))
 }
 
-func (s *Server) loadBehaviourPage() (behaviourPage, error) {
+func (s *Server) loadBehaviourPage(person string) (behaviourPage, error) {
 	run, err := s.store.BehaviourRunState()
 	if err != nil {
 		return behaviourPage{}, err
@@ -164,15 +173,30 @@ func (s *Server) loadBehaviourPage() (behaviourPage, error) {
 	if run.Status == "error" && strings.TrimSpace(run.Error) != "" {
 		page.Notice = "Last pass failed: " + run.Error
 	}
+	s.setPerson(&page, person)
+	summaryJSON := run.SummaryJSON
+	sessions, turns := run.SessionsAnalysed, run.TurnsAnalysed
+	if page.Person != "" {
+		p, err := s.store.GetBehaviourPerson(page.Person)
+		if err != nil {
+			return behaviourPage{}, err
+		}
+		if p == nil {
+			page.PersonMissing = true
+			summaryJSON, sessions, turns = "", 0, 0
+		} else {
+			summaryJSON, sessions, turns = p.SummaryJSON, p.Sessions, p.Turns
+		}
+	}
 	if !run.LastSuccess.IsZero() {
 		page.LastResult = stampedText{
 			Before: "Last analysed ",
 			At:     stampOf(run.LastSuccess, timeStyleClock),
-			After:  fmt.Sprintf(" · %d sessions · %d decisions", run.SessionsAnalysed, run.TurnsAnalysed),
+			After:  fmt.Sprintf(" · %d sessions · %d decisions", sessions, turns),
 		}
 	}
-	if strings.TrimSpace(run.SummaryJSON) != "" {
-		if err := json.Unmarshal([]byte(run.SummaryJSON), &page.Summary); err == nil && page.Summary.TotalTurns > 0 {
+	if strings.TrimSpace(summaryJSON) != "" {
+		if err := json.Unmarshal([]byte(summaryJSON), &page.Summary); err == nil && page.Summary.TotalTurns > 0 {
 			page.HasData = true
 			if len(page.Summary.Workflows) > initialWorkflowLimit {
 				page.TopWorkflows = page.Summary.Workflows[:initialWorkflowLimit]
@@ -185,8 +209,8 @@ func (s *Server) loadBehaviourPage() (behaviourPage, error) {
 					page.MaxWorkflowSess = wf.Sessions
 				}
 			}
-			if turns, err := s.store.ListBehaviourTurns(); err == nil && len(turns) > 0 {
-				hm := behaviour.EvaluateHoldout(turns)
+			if all, err := s.store.ListBehaviourTurns(); err == nil && len(behaviour.TurnsFor(all, page.Person)) > 0 {
+				hm := behaviour.EvaluateHoldout(behaviour.TurnsFor(all, page.Person))
 				if hm.TestTurns > 0 {
 					page.Holdout = hm
 					page.HasHoldout = true

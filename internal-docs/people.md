@@ -18,7 +18,7 @@ Sessions now arrive from more than one person. Cloud ingest and Claude Code tele
 
 ## Impact
 
-- Users: none yet. Nothing groups sessions by person until behaviour analysis reads the list (see Limits).
+- Users: the Behaviour pages show one person at a time (see [behaviour.md](behaviour.md#per-person)).
 - Systems: new package `pkg/people`, which the hosted service can import, and `config.LoadPeople`. `selfship init` carries `people:` over when it rewrites `config.yml`. No database change.
 - Adjacent features: the Settings, step labels, and evaluation saves already edit the YAML tree in place and leave `people:` alone. That is covered by a test.
 
@@ -41,6 +41,6 @@ Sessions now arrive from more than one person. Cloud ingest and Claude Code tele
 
 ## Limits and follow-ups
 
-- Nothing reads the list at runtime yet. The next step stores a person on each behaviour turn and builds the behaviour summary and the AutoAlign model per person (plan steps 2–4).
+- Behaviour analysis reads the list through `behaviour.SetPeople`; see [behaviour.md](behaviour.md#per-person).
 - There is no Settings UI for the list yet.
 - A session's identity is read as stored. A Cursor session gets an email only when someone sets `user_email` on it.
