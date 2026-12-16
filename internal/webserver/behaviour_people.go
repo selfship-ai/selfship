@@ -1,6 +1,7 @@
 package webserver
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -122,4 +123,15 @@ func orDefaultPerson(person string) string {
 		return defaultPerson()
 	}
 	return person
+}
+
+// replayVals is the hx-vals JSON for the next replay request. person comes
+// from the request, so it is encoded as JSON rather than formatted.
+func replayVals(index int, mode, person string) string {
+	b, _ := json.Marshal(struct {
+		Index  int    `json:"index"`
+		Mode   string `json:"mode"`
+		Person string `json:"person"`
+	}{index, mode, person})
+	return string(b)
 }

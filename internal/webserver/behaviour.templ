@@ -700,7 +700,7 @@ templ behaviourReplayResult(rc behaviour.ReplayCase, mode, person string) {
 				hx-post="/behaviour/replay"
 				hx-target="#beh-verify-result"
 				hx-swap="innerHTML"
-				hx-vals={ fmt.Sprintf(`{"index":%d,"mode":%q,"person":%q}`, rc.Index+1, mode, person) }
+				hx-vals={ replayVals(rc.Index+1, mode, person) }
 				hx-indicator="#beh-verify-busy"
 			>Next real turn →</button>
 		</div>

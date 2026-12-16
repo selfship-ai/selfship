@@ -119,3 +119,36 @@ func TestBehaviourPageWithoutPeopleShowsEveryone(t *testing.T) {
 		t.Error("picker shown with nobody to pick")
 	}
 }
+
+func TestReplayValsIsValidJSON(t *testing.T) {
+	raw := replayVals(3, "empirical", "email:a\x07\"b@x.example")
+	var got struct {
+		Index  int    `json:"index"`
+		Mode   string `json:"mode"`
+		Person string `json:"person"`
+	}
+	if err := json.Unmarshal([]byte(raw), &got); err != nil {
+		t.Fatalf("%s: %v", raw, err)
+	}
+	if got.Index != 3 || got.Mode != "empirical" || got.Person != "email:a\x07\"b@x.example" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestAutoAlignCyclePickerActiveValue(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.FinishBehaviourRun(time.Now().UTC(), 0, "ok", "", 1, 1, "{}"); err != nil {
+		t.Fatal(err)
+	}
+	h := New("127.0.0.1:0", store, nil, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler()
+	// The cycle picker now submits "active" instead of navigating with script.
+	body := getBehaviour(t, h, "/behaviour/autoalign?cycle=active")
+	if !strings.Contains(body, "Active cycle") {
+		t.Error("cycle=active does not show the active cycle")
+	}
+}

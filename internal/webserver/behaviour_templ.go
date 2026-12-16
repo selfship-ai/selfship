@@ -3141,9 +3141,9 @@ func behaviourReplayResult(rc behaviour.ReplayCase, mode, person string) templ.C
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var165 string
-		templ_7745c5c3_Var165, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf(`{"index":%d,"mode":%q,"person":%q}`, rc.Index+1, mode, person))
+		templ_7745c5c3_Var165, templ_7745c5c3_Err = templ.JoinStringErrs(replayVals(rc.Index+1, mode, person))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webserver/behaviour.templ`, Line: 703, Col: 89}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webserver/behaviour.templ`, Line: 703, Col: 50}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var165))
 		if templ_7745c5c3_Err != nil {
