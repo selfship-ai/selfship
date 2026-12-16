@@ -9,6 +9,7 @@ import (
 
 	"github.com/selfship-ai/selfship/internal/config"
 	"github.com/selfship-ai/selfship/internal/evaluation"
+	"github.com/selfship-ai/selfship/pkg/behaviour"
 )
 
 // allPeople is the person query value that shows everyone together.
@@ -67,9 +68,11 @@ func withPerson(path, person string) string {
 	return path + sep + "person=" + url.QueryEscape(person)
 }
 
-// setPerson fills the page's person fields and picker from the last pass.
-// Links and forms leave the person out when it is the default, so plain
-// Behaviour URLs keep showing the default person.
+// setPerson fills the page's person fields and picker. The picker lists
+// everyone the last pass stored a summary for, most decisions first, then
+// everyone else who has sessions, so a person whose sessions have no
+// decisions yet can still be picked. Links and forms leave the person out
+// when it is the default, so plain Behaviour URLs keep showing the default.
 func (s *Server) setPerson(page *behaviourPage, person string) {
 	def := defaultPerson()
 	if person == "" {
@@ -80,30 +83,93 @@ func (s *Server) setPerson(page *behaviourPage, person string) {
 		page.PersonQuery = person
 	}
 	page.People = []personOption{{Value: allPeople, Label: "All people", Selected: page.Person == ""}}
-	people, err := s.store.ListBehaviourPeople()
-	if err != nil {
-		return
+
+	type entry struct {
+		key, name string
+		// sessions counts every stored session; analysed and decisions
+		// are the last pass's multi-turn sessions and decision turns.
+		sessions, analysed, decisions int
 	}
-	found := page.Person == ""
-	for _, p := range people {
-		sel := p.Person == page.Person
-		found = found || sel
-		page.People = append(page.People, personOption{
-			Value:    p.Person,
-			Label:    fmt.Sprintf("%s · %d decisions", p.Name, p.Turns),
-			Selected: sel,
-		})
-		if sel {
-			page.PersonName = p.Name
+	var order []*entry
+	byKey := map[string]*entry{}
+	add := func(key, name string) *entry {
+		if e := byKey[key]; e != nil {
+			return e
+		}
+		e := &entry{key: key, name: name}
+		byKey[key] = e
+		order = append(order, e)
+		return e
+	}
+	if summaries, err := s.store.ListBehaviourPeople(); err == nil {
+		for _, p := range summaries {
+			e := add(p.Person, p.Name)
+			e.analysed, e.decisions = p.Sessions, p.Turns
 		}
 	}
-	if !found {
-		// A person the last pass has no summary for (a new entry in
-		// config.yml, or an old link). Keep them selectable.
-		name := strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(page.Person, "person:"), "email:"), "account:")
-		page.PersonName = name
-		page.People = append(page.People, personOption{Value: page.Person, Label: name + " · not analysed yet", Selected: true})
+	dir, err := config.LoadPeople(evaluation.ConfigPath())
+	if err != nil {
+		dir = nil
 	}
+	if withSessions, err := behaviour.PeopleWithSessions(s.store, dir); err == nil {
+		for _, p := range withSessions {
+			add(p.Key, p.Name).sessions = p.Sessions
+		}
+	}
+	if page.Person != "" && byKey[page.Person] == nil {
+		// Someone with no sessions and no summary: a new entry in
+		// config.yml, or an old link. Keep them selectable.
+		add(page.Person, "")
+	}
+	// An unlisted email is shown by its local part in the narrow picker,
+	// unless that would match another entry's label (another email with the
+	// same local part, or a listed name); the page title keeps the address.
+	seen := map[string]int{}
+	for _, e := range order {
+		if e.name == "" {
+			e.name = strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(e.key, "person:"), "email:"), "account:")
+		}
+		if strings.HasPrefix(e.key, "email:") {
+			seen[strings.ToLower(emailLocal(e.name))]++
+		} else {
+			seen[strings.ToLower(e.name)]++
+		}
+	}
+	for _, e := range order {
+		label := e.name
+		if strings.HasPrefix(e.key, "email:") && seen[strings.ToLower(emailLocal(e.name))] == 1 {
+			label = emailLocal(e.name)
+		}
+		sel := e.key == page.Person
+		page.People = append(page.People, personOption{Value: e.key, Label: label, Selected: sel})
+		if !sel {
+			continue
+		}
+		page.PersonName, page.PersonSessions = e.name, e.sessions
+		switch {
+		case e.decisions > 0:
+			page.PersonDetail = fmt.Sprintf("%s · %s", plural(e.analysed, "session"), plural(e.decisions, "decision"))
+		case e.sessions > 0:
+			page.PersonDetail = plural(e.sessions, "session") + " · no decisions yet"
+		default:
+			page.PersonDetail = "No sessions yet"
+		}
+	}
+}
+
+func emailLocal(email string) string {
+	if i := strings.IndexByte(email, '@'); i > 0 {
+		return email[:i]
+	}
+	return email
+}
+
+// personLead is the line under the page title.
+func personLead(page behaviourPage) string {
+	if page.Person == "" || page.PersonName == "" {
+		return "How and why everyone here steers their coding agents across sessions."
+	}
+	return "How and why " + page.PersonName + " steers their coding agents across sessions."
 }
 
 // behaviourViewPath is the path of a Behaviour page view.

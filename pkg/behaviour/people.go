@@ -1,6 +1,7 @@
 package behaviour
 
 import (
+	"sort"
 	"sync"
 
 	"github.com/selfship-ai/selfship/pkg/people"
@@ -70,6 +71,43 @@ func sessionPerson(store *storage.Store, tool, sessionID string) Person {
 	dir, _ := currentPeople()
 	id, _ := store.SessionIdentityOf(tool, sessionID)
 	return personOf(dir, id)
+}
+
+// SessionPerson is a person and how many stored sessions are theirs.
+type SessionPerson struct {
+	Person
+	Sessions int
+}
+
+// PeopleWithSessions resolves every stored session with dir and counts the
+// sessions of each person, most sessions first. It lists people whose
+// sessions have no decision turns too, which a pass stores no summary for.
+func PeopleWithSessions(store *storage.Store, dir *people.Directory) ([]SessionPerson, error) {
+	ids, err := store.SessionIdentities()
+	if err != nil {
+		return nil, err
+	}
+	byKey := map[string]*SessionPerson{}
+	for _, id := range ids {
+		p := personOf(dir, id)
+		sp := byKey[p.Key]
+		if sp == nil {
+			sp = &SessionPerson{Person: p}
+			byKey[p.Key] = sp
+		}
+		sp.Sessions++
+	}
+	out := make([]SessionPerson, 0, len(byKey))
+	for _, sp := range byKey {
+		out = append(out, *sp)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Sessions != out[j].Sessions {
+			return out[i].Sessions > out[j].Sessions
+		}
+		return out[i].Key < out[j].Key
+	})
+	return out, nil
 }
 
 // fillAutoAlignPeople gives AutoAlign rows written without a person (before

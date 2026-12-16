@@ -41,6 +41,10 @@ type behaviourPage struct {
 	People      []personOption
 	// PersonMissing is set when the last pass stored no summary for Person.
 	PersonMissing bool
+	// PersonSessions is how many stored sessions belong to Person, and
+	// PersonDetail the line under the picker (sessions and decisions).
+	PersonSessions int
+	PersonDetail   string
 }
 
 func (s *Server) handleBehaviour(w http.ResponseWriter, r *http.Request) {
@@ -193,6 +197,9 @@ func (s *Server) loadBehaviourPage(person string) (behaviourPage, error) {
 			Before: "Last analysed ",
 			At:     stampOf(run.LastSuccess, timeStyleClock),
 			After:  fmt.Sprintf(" · %d sessions · %d decisions", sessions, turns),
+		}
+		if page.PersonMissing {
+			page.LastResult.After = ""
 		}
 	}
 	if strings.TrimSpace(summaryJSON) != "" {

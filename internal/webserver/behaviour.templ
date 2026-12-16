@@ -10,17 +10,19 @@ templ behaviourPageView(page behaviourPage) {
 	@shell("Behaviour · Selfship", "behaviour") {
 		<div class="settings-page beh-page">
 			<div class="settings-layout">
-				@behaviourSectionNav(page.View, page.PersonQuery)
+				<aside class="beh-side" id="beh-side">
+					if len(page.People) > 1 {
+						@behaviourPersonPicker(page)
+					}
+					@behaviourSectionNav(page.View, page.PersonQuery)
+				</aside>
 				<div class="settings-main beh-main">
 					<header class="page-header beh-header">
 						<div>
 							<h1>Behaviour</h1>
-							<p class="page-lead">How and why you steer your coding agents across sessions.</p>
+							<p class="page-lead">{ personLead(page) }</p>
 						</div>
 						<div class="beh-header-actions">
-							if len(page.People) > 1 {
-								@behaviourPersonPicker(page)
-							}
 							if page.View == "overview" && page.HasData {
 								<a href={ templ.SafeURL(withPerson("/behaviour/verify", page.PersonQuery)) } class="settings-btn settings-btn--secondary">Verify behaviour</a>
 							}
@@ -48,7 +50,13 @@ templ behaviourPageView(page behaviourPage) {
 					</div>
 				}
 				if page.PersonMissing {
-					<p class="settings-card-desc">The last pass has no behaviour for { page.PersonName } yet. It is built on the next pass, or now with Analyse Now.</p>
+					<div class="settings-card beh-notice-card"><div class="settings-card-intro">
+						if page.PersonSessions > 0 {
+							<p class="settings-card-desc">No behaviour for { page.PersonName } yet. Behaviour is learnt from how a person replies to their agent, and as of the last pass none of their { plural(page.PersonSessions, "session") } has a reply after the first message. If you just changed <code>people:</code> in config.yml, press Analyse Now.</p>
+						} else {
+							<p class="settings-card-desc">No sessions belong to { page.PersonName } yet. Check their emails and account ids under <code>people:</code> in config.yml, then press Analyse Now.</p>
+						}
+					</div></div>
 				}
 				if !page.LastResult.IsZero() {
 					<p class="settings-hint beh-last-run">
@@ -58,7 +66,9 @@ templ behaviourPageView(page behaviourPage) {
 					</div>
 					if page.View == "verify" {
 						<div id="behaviour-content">
-							@behaviourVerifySection(page)
+							if !page.PersonMissing {
+								@behaviourVerifySection(page)
+							}
 						</div>
 					} else if page.View == "autoalign" {
 						<div id="behaviour-content">
@@ -67,9 +77,9 @@ templ behaviourPageView(page behaviourPage) {
 					} else {
 						<div id="behaviour-content">
 				if !page.HasData {
-					if page.ProviderConfigured {
+					if page.ProviderConfigured && !page.PersonMissing {
 						<div class="settings-card">
-							<p class="empty-state">No behaviour analysis yet. Selfship runs this automatically after sync and skill discovery, or press <strong>Analyse Now</strong> to start a pass.</p>
+							<p class="empty-state settings-card-intro">No behaviour analysis yet. Selfship runs this automatically after sync and skill discovery, or press <strong>Analyse Now</strong> to start a pass.</p>
 						</div>
 					}
 				} else {
@@ -187,20 +197,25 @@ templ behaviourSectionNav(active, person string) {
 	</nav>
 }
 
-// behaviourPersonPicker switches the page to another person's behaviour.
+// behaviourPersonPicker chooses whose behaviour every Behaviour view shows.
 templ behaviourPersonPicker(page behaviourPage) {
-	<form method="get" action={ templ.SafeURL(behaviourViewPath(page.View)) } class="aa-cycle-picker">
-		<label class="aa-cycle-picker-label" for="beh-person-select">Person</label>
+	<form method="get" action={ templ.SafeURL(behaviourViewPath(page.View)) } class="beh-person">
+		<label class="settings-nav-heading beh-person-label" for="beh-person-select">Person</label>
 		<select
 			id="beh-person-select"
 			name="person"
-			class="select select-bordered select-sm aa-cycle-select"
+			class="select select-bordered select-sm beh-person-select"
+			title={ page.PersonName }
 			onchange="this.form.submit()"
 		>
 			for _, p := range page.People {
 				<option value={ p.Value } selected?={ p.Selected }>{ p.Label }</option>
 			}
 		</select>
+		if page.PersonDetail != "" {
+			<p class="beh-person-detail">{ page.PersonDetail }</p>
+		}
+		<noscript><button class="settings-btn settings-btn--secondary" type="submit">Show</button></noscript>
 	</form>
 }
 
