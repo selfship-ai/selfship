@@ -1395,6 +1395,10 @@ details {
 .beh-notice-card {
   margin-bottom: 1rem;
 }
+.beh-notice-card .settings-card-intro,
+.empty-state.settings-card-intro {
+  border-bottom: 0;
+}
 .beh-last-run {
   margin-bottom: 1rem;
 }
@@ -2659,6 +2663,48 @@ details {
 .aa-cycle-sep {
   margin: 0 0.35rem;
   opacity: 0.65;
+}
+.beh-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+@media (min-width: 900px) {
+  .beh-side {
+    position: sticky;
+    top: 1rem;
+    gap: 1.25rem;
+  }
+  .beh-side .settings-nav {
+    position: static;
+  }
+}
+.beh-person {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.beh-person-label.settings-nav-heading {
+  display: block;
+  margin: 0;
+}
+.beh-person-select {
+  width: 100%;
+  min-width: 0;
+  padding-right: 1.9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.beh-person-detail {
+  margin: 0;
+  padding: 0 0.625rem;
+  font-size: 0.72rem;
+  color: var(--settings-subtle);
 }
 .aa-cycle-picker {
   display: inline-flex;

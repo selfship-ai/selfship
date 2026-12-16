@@ -67,11 +67,15 @@ func TestBehaviourPageShowsOnePersonAtATime(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	// Dee has a session but no decisions, so the pass stored no summary.
+	if _, err := store.UpsertSession(storage.Session{Tool: "claude_code", SessionID: "dee-1", HumanID: "dee@work.example"}); err != nil {
+		t.Fatal(err)
+	}
 	h := New("127.0.0.1:0", store, nil, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler()
 
 	// No person in the URL: the person who claims unknown sessions.
 	body := getBehaviour(t, h, "/behaviour")
-	for _, want := range []string{"Ana insight", `name="person"`, "Ana · 200 decisions", "bo@work.example · 100 decisions", "All people", "20 sessions · 200 decisions", `href="/behaviour/verify"`} {
+	for _, want := range []string{"Ana insight", `id="beh-person-select"`, `<option value="person:Ana" selected>Ana</option>`, `>bo</option>`, `>dee</option>`, "All people", `class="beh-person-detail">20 sessions · 200 decisions`, "How and why Ana steers", `href="/behaviour/verify"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("default page missing %q", want)
 		}
@@ -89,13 +93,32 @@ func TestBehaviourPageShowsOnePersonAtATime(t *testing.T) {
 	}
 
 	body = getBehaviour(t, h, "/behaviour?person=all")
-	if !strings.Contains(body, "Everyone insight") || !strings.Contains(body, "30 sessions · 300 decisions") {
+	if !strings.Contains(body, "Everyone insight") || !strings.Contains(body, "30 sessions · 300 decisions") || !strings.Contains(body, "How and why everyone here steers") {
 		t.Error("all-people page does not show the combined summary")
 	}
 
+	// Every view follows the picked person, Verify and AutoAlign included.
+	for _, path := range []string{"/behaviour/verify", "/behaviour/autoalign"} {
+		body = getBehaviour(t, h, path+"?person=email%3Abo%40work.example")
+		if !strings.Contains(body, `<option value="email:bo@work.example" selected>`) || !strings.Contains(body, "10 sessions · 100 decisions") {
+			t.Errorf("%s does not follow the picked person", path)
+		}
+	}
+
+	body = getBehaviour(t, h, "/behaviour?person=email%3Adee%40work.example")
+	for _, want := range []string{"No behaviour for dee@work.example yet", "none of their 1 session has a reply", `class="beh-person-detail">1 session · no decisions yet`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("a person with sessions but no decisions: missing %q", want)
+		}
+	}
+
+	if body := getBehaviour(t, h, "/behaviour/verify?person=email%3Adee%40work.example"); strings.Contains(body, "Verify learned behaviour") {
+		t.Error("Verify offers predictions for a person with no decisions")
+	}
+
 	body = getBehaviour(t, h, "/behaviour?person=person%3ACy")
-	if !strings.Contains(body, "no behaviour for Cy yet") || !strings.Contains(body, "Cy · not analysed yet") {
-		t.Error("a person with no summary is not explained")
+	if !strings.Contains(body, "No sessions belong to Cy yet") || !strings.Contains(body, `<option value="person:Cy" selected>Cy</option>`) {
+		t.Error("a person with no sessions is not explained")
 	}
 }
 

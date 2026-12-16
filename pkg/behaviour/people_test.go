@@ -218,3 +218,40 @@ func TestFillAutoAlignPeopleCoversEarlierRows(t *testing.T) {
 		t.Fatalf("second fill touched %d sessions", n)
 	}
 }
+
+func TestPeopleWithSessionsCountsEveryone(t *testing.T) {
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	for _, s := range []storage.Session{
+		{Tool: "cursor", SessionID: "a1"},
+		{Tool: "claude_code", SessionID: "a2", HumanID: "ana@work.example"},
+		{Tool: "claude_code", SessionID: "a3", HumanID: "user_ana"},
+		{Tool: "claude_code", SessionID: "b1", HumanID: "bo@work.example"},
+	} {
+		if _, err := store.UpsertSession(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir, err := people.New([]people.Person{{Name: "Ana", Emails: []string{"ana@work.example"}, AccountIDs: []string{"user_ana"}, Unknown: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := PeopleWithSessions(store, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Key != "person:Ana" || got[0].Sessions != 3 || got[1].Key != "email:bo@work.example" || got[1].Sessions != 1 {
+		t.Fatalf("got %+v", got)
+	}
+	got, _ = PeopleWithSessions(store, nil)
+	keys := map[string]int{}
+	for _, p := range got {
+		keys[p.Key] = p.Sessions
+	}
+	if keys[UnknownPerson] != 1 || keys["email:ana@work.example"] != 1 || keys["account:user_ana"] != 1 {
+		t.Fatalf("without a list: %+v", got)
+	}
+}
