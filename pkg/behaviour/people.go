@@ -72,6 +72,26 @@ func sessionPerson(store *storage.Store, tool, sessionID string) Person {
 	return personOf(dir, id)
 }
 
+// fillAutoAlignPeople gives AutoAlign rows written without a person (before
+// migration 22) their session's person, so per-person views include them.
+func fillAutoAlignPeople(store *storage.Store, dir *people.Directory) (int, error) {
+	keys, err := store.AutoAlignSessionsWithoutPerson()
+	if err != nil || len(keys) == 0 {
+		return 0, err
+	}
+	ids, err := store.SessionIdentities()
+	if err != nil {
+		return 0, err
+	}
+	for _, k := range keys {
+		p := personOf(dir, ids[k.Tool+"\x00"+k.SessionID])
+		if err := store.FillAutoAlignPerson(k.Tool, k.SessionID, p.Key); err != nil {
+			return 0, err
+		}
+	}
+	return len(keys), nil
+}
+
 // TurnsFor returns the turns of one person. An empty person returns all turns.
 func TurnsFor(turns []storage.BehaviourTurn, person string) []storage.BehaviourTurn {
 	if person == "" {

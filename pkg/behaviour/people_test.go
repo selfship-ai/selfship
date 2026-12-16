@@ -182,3 +182,39 @@ func TestAutoAlignRecordsSessionPerson(t *testing.T) {
 		t.Fatalf("all sessions = %d", len(rows))
 	}
 }
+
+func TestFillAutoAlignPeopleCoversEarlierRows(t *testing.T) {
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if _, err := store.UpsertSession(storage.Session{Tool: "cursor", SessionID: "old", HumanID: "user_bo"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.FinishBehaviourRun(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), 0, "ok", "", 0, 0, "{}"); err != nil {
+		t.Fatal(err)
+	}
+	cycle, _ := store.ActiveAutoAlignCycle()
+	for i, person := range []string{"", "person:Kept"} {
+		if err := store.UpsertAutoAlignPending(storage.AutoAlignTurn{CycleID: cycle.ID, Tool: "cursor", SessionID: "old", TurnIdx: i + 1, Person: person}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir, err := people.New([]people.Person{{Name: "Bo", AccountIDs: []string{"user_bo"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := fillAutoAlignPeople(store, dir); err != nil || n != 1 {
+		t.Fatalf("filled %d, %v", n, err)
+	}
+	for idx, want := range map[int]string{1: "person:Bo", 2: "person:Kept"} {
+		rec, _ := store.GetAutoAlignTurn(cycle.ID, "cursor", "old", idx)
+		if rec == nil || rec.Person != want {
+			t.Fatalf("turn %d person = %+v, want %s", idx, rec, want)
+		}
+	}
+	if n, _ := fillAutoAlignPeople(store, dir); n != 0 {
+		t.Fatalf("second fill touched %d sessions", n)
+	}
+}

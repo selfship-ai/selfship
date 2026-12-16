@@ -40,7 +40,7 @@ Sessions now come from several people (cloud ingest, telemetry), so behaviour is
 - **Pass:** `AnalysePeople` labels every session once, as before; labels are keyed by content, so they stay shared. Each `behaviour_turns` row gets the session's person key (`person:<name>`, `email:…`, `account:…`, or `unknown`). The runner stores the all-people summary in `behaviour_runs.summary_json` as before, and one summary per person in `behaviour_people` (migration 22), replaced every pass.
 - **Predictions:** `ModelTurns` gives a person's model their own turns once they have `MinPersonTurns` (40), otherwise everyone's (`Prediction.EveryoneFallback`). AutoAlign uses the model of the session's person and writes `autoalign_turns.person`; cycles stay shared. `SampleReplayFor` and the holdout metrics use the person's turns only, so Verify measures how well their own history predicts them.
 - **UI:** `?person=` picks the person (`all` for everyone). With none, the pages show the person with `unknown: true`, else everyone. The picker lists everyone in `behaviour_people`, most decisions first; a person with no summary yet gets a note to run a pass.
-- **Upgrade:** migration 22 adds the columns and asks for a pass when one has run before, so turns and summaries get people within a minute of the upgrade. Until that pass ends, a person's page shows the note above.
+- **Upgrade:** migration 22 adds the columns and asks for a pass when one has run before, so turns and summaries get people within a minute of the upgrade. Until that pass ends, a person's page shows the note above. After every pass, AutoAlign rows that still have no person (those written before the upgrade) get their session's person (`fillAutoAlignPeople`), so past cycles show up under a person too.
 
 ## How to operate
 
@@ -53,6 +53,7 @@ Sessions now come from several people (cloud ingest, telemetry), so behaviour is
 ## Limits and follow-ups
 
 - AutoAlign rows keep the person they were written with. Editing `people:` regroups behaviour on the next pass, but AutoAlign rows already in a cycle keep their old person until the next cycle.
+- The picker lists people who have a behaviour summary. Someone whose sessions are all one message long (no decision turns) has none, so their AutoAlign rows show only under All people.
 
 - Labels are produced by Jev (`jev-1.14.0` / `typesafe/jev-1.14`) and have not yet been benchmarked against a 100–200 turn hand-labelled validation set.
 - `behaviour_labels` caches by content hash; changing prompt wording invalidates only the affected question automatically because instructions are included in the hash.

@@ -495,6 +495,38 @@ func (s *Store) ListAutoAlignSessionsFor(cycleID int64, person string, limit int
 	return out, rows.Err()
 }
 
+// AutoAlignSessionsWithoutPerson lists the sessions that have AutoAlign rows
+// with no person, such as rows written before migration 22.
+func (s *Store) AutoAlignSessionsWithoutPerson() ([]SessionKey, error) {
+	rows, err := s.db.Query(`SELECT DISTINCT tool, session_id FROM autoalign_turns WHERE person = ''`)
+	if err != nil {
+		return nil, fmt.Errorf("storage: autoalign sessions without person: %w", err)
+	}
+	defer rows.Close()
+	var out []SessionKey
+	for rows.Next() {
+		var k SessionKey
+		if err := rows.Scan(&k.Tool, &k.SessionID); err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
+}
+
+// FillAutoAlignPerson sets person on one session's AutoAlign rows that have
+// none. Rows that already name a person keep it.
+func (s *Store) FillAutoAlignPerson(tool, sessionID, person string) error {
+	if person == "" {
+		return nil
+	}
+	if _, err := s.db.Exec(`UPDATE autoalign_turns SET person = ? WHERE tool = ? AND session_id = ? AND person = ''`,
+		person, tool, sessionID); err != nil {
+		return fmt.Errorf("storage: fill autoalign person: %w", err)
+	}
+	return nil
+}
+
 // ListAutoAlignTurnsBySession returns all AutoAlign turns for one session within a cycle
 // ordered by turn_idx.
 func (s *Store) ListAutoAlignTurnsBySession(cycleID int64, tool, sessionID string) ([]AutoAlignTurn, error) {

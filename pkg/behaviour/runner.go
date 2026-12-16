@@ -150,6 +150,12 @@ func runOnce(ctx context.Context, store *storage.Store, logger *slog.Logger) {
 	if err := store.ReplaceBehaviourPeople(people); err != nil {
 		logger.Warn("behaviour: store per-person summaries", "error", err)
 	}
+	dir, _ := currentPeople()
+	if n, err := fillAutoAlignPeople(store, dir); err != nil {
+		logger.Warn("behaviour: fill autoalign people", "error", err)
+	} else if n > 0 {
+		logger.Info("behaviour: gave earlier autoalign sessions a person", "sessions", n)
+	}
 
 	// Capture the closing AutoAlign cycle before FinishBehaviourRun closes it
 	// and opens the fresh active cycle anchored at doneAt.
