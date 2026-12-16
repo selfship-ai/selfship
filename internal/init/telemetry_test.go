@@ -222,3 +222,69 @@ func TestUninstallLeavesForeignTelemetry(t *testing.T) {
 		t.Fatal("env changed")
 	}
 }
+
+func TestOfferClaudeTelemetry(t *testing.T) {
+	noManagedSettings(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	claude := filepath.Join(home, ".claude")
+	path := filepath.Join(claude, "settings.json")
+	if err := os.MkdirAll(claude, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if !OfferClaudeTelemetry(claude) {
+		t.Fatal("no settings: want offer")
+	}
+	if err := os.WriteFile(path, []byte(`{"env":{"OTEL_EXPORTER_OTLP_ENDPOINT":"https://otel.example.com"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if OfferClaudeTelemetry(claude) {
+		t.Fatal("foreign exporter: want no offer")
+	}
+	if err := os.WriteFile(path, []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// A no is remembered; a later yes from init clears it.
+	if err := RecordClaudeTelemetryDeclined(); err != nil {
+		t.Fatal(err)
+	}
+	if OfferClaudeTelemetry(claude) {
+		t.Fatal("declined: want no offer")
+	}
+	if _, err := InstallClaudeTelemetry(claude, "127.0.0.1:45117", testKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(SelfshipHome(), declinedFile)); !os.IsNotExist(err) {
+		t.Fatal("install left the declined marker")
+	}
+	if OfferClaudeTelemetry(claude) {
+		t.Fatal("installed: want no offer")
+	}
+}
+
+func TestOfferClaudeTelemetrySkipsManagedExporter(t *testing.T) {
+	managed := filepath.Join(t.TempDir(), "managed-settings.json")
+	if err := os.WriteFile(managed, []byte(`{"env":{"OTEL_LOGS_EXPORTER":"console"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	noManagedSettings(t, managed)
+	t.Setenv("HOME", t.TempDir())
+	if OfferClaudeTelemetry(t.TempDir()) {
+		t.Fatal("managed exporter: want no offer")
+	}
+}
+
+func TestConfiguredWebserverAddr(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if got := ConfiguredWebserverAddr(); got != "127.0.0.1:45117" {
+		t.Fatalf("default = %s", got)
+	}
+	if err := WriteConfig(nil, "127.0.0.1:45999", "127.0.0.1:45118", "/tmp/data"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ConfiguredWebserverAddr(); got != "127.0.0.1:45999" {
+		t.Fatalf("configured = %s", got)
+	}
+}

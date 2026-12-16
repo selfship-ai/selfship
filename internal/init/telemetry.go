@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Claude Code reads the env block of ~/.claude/settings.json in every surface
@@ -92,6 +94,7 @@ func InstallClaudeTelemetry(claudeHome, webserverAddr, key string) (TelemetryRes
 		}
 	}
 	if !changed {
+		clearClaudeTelemetryDeclined()
 		return TelemetryResult{Installed: true}, nil
 	}
 	doc["env"] = env
@@ -107,6 +110,7 @@ func InstallClaudeTelemetry(claudeHome, webserverAddr, key string) (TelemetryRes
 	if err := writeAtomic(path, append(out, '\n'), mode); err != nil {
 		return TelemetryResult{}, err
 	}
+	clearClaudeTelemetryDeclined()
 	return TelemetryResult{Installed: true}, nil
 }
 
@@ -217,4 +221,58 @@ var managedSettingsPaths = func() []string {
 	default:
 		return []string{"/etc/claude-code/managed-settings.json"}
 	}
+}
+
+// declinedFile records that the user said no to Claude Code telemetry, so
+// selfship start does not ask again. A yes from init removes it.
+const declinedFile = "claude_telemetry_declined"
+
+// RecordClaudeTelemetryDeclined remembers a no.
+func RecordClaudeTelemetryDeclined() error {
+	dir := SelfshipHome()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, declinedFile), []byte("declined\n"), 0o644)
+}
+
+func clearClaudeTelemetryDeclined() {
+	_ = os.Remove(filepath.Join(SelfshipHome(), declinedFile))
+}
+
+// OfferClaudeTelemetry reports whether selfship start should ask about Claude
+// Code telemetry: it is not set up, the user has not said no, and no other
+// exporter is configured.
+func OfferClaudeTelemetry(claudeHome string) bool {
+	if _, err := os.Stat(filepath.Join(SelfshipHome(), declinedFile)); err == nil {
+		return false
+	}
+	for _, path := range managedSettingsPaths() {
+		if foreignTelemetry(readSettingsEnv(path), path) != "" {
+			return false
+		}
+	}
+	env := readSettingsEnv(filepath.Join(claudeHome, "settings.json"))
+	if env != nil && isSelfshipEndpoint(env[envEndpoint]) {
+		return false
+	}
+	return foreignTelemetry(env, "") == ""
+}
+
+// ConfiguredWebserverAddr is webserver.addr from config.yml, or the default.
+func ConfiguredWebserverAddr() string {
+	const def = "127.0.0.1:45117"
+	data, err := os.ReadFile(filepath.Join(SelfshipHome(), "config.yml"))
+	if err != nil {
+		return def
+	}
+	var doc struct {
+		Webserver struct {
+			Addr string `yaml:"addr"`
+		} `yaml:"webserver"`
+	}
+	if yaml.Unmarshal(data, &doc) != nil || doc.Webserver.Addr == "" {
+		return def
+	}
+	return doc.Webserver.Addr
 }

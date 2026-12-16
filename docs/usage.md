@@ -19,7 +19,7 @@ After init, use your coding agent as usual. Selfship records each session locall
 
 ## Claude Code usage
 
-`selfship init` asks whether to record who ran each Claude Code session, what it cost and how many tokens it used. Say yes and Selfship turns on Claude Code's OpenTelemetry export and points it at the daemon. The session page then shows the account, where the session started (CLI, desktop app or IDE), cost and tokens. Prompt and response text is not sent: the hook already records the chat.
+`selfship init` asks whether to record who ran each Claude Code session, what it cost and how many tokens it used. If you set Selfship up before this question existed, `selfship start` asks it once instead. Both ask only when run in a terminal, and a no is remembered until you run `selfship init` again and say yes. Say yes and Selfship turns on Claude Code's OpenTelemetry export and points it at the daemon. The session page then shows the account, where the session started (CLI, desktop app or IDE), cost and tokens. Prompt and response text is not sent: the hook already records the chat.
 
 The settings go in the `env` block of `~/.claude/settings.json`, which Claude Code reads in the CLI, the desktop app's Code tab and the IDE extensions. Sessions that were already open start sending after a restart. The block holds the ingest key (see `selfship ingest-key`), so init makes the file readable only by you. `selfship ingest-key --rotate` updates the key there too.
 
