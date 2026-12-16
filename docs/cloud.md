@@ -13,7 +13,7 @@ The key is the only check on `/api/v1/ingest` and `/api/v1/otlp`. Anyone who has
 
 ## Who ran a session, and what it cost
 
-Claude Code's hooks do not say who is signed in. Its OpenTelemetry events do, along with cost and tokens. Point its exporter at this machine and Selfship stores the account on the session (`human_id`), with email, organization, where the session started, cost and tokens, and shows them on the session page. Prompt and response text is never stored from telemetry: the bridge already sends the transcript. Set these where Claude Code runs (the Cloud page includes them):
+Claude Code's hooks do not say who is signed in. Its OpenTelemetry events do, along with cost and tokens. Point its exporter at this machine and Selfship stores the account on the session (`human_id`), with email, organization, where the session started, cost and tokens, and shows them on the session page. Prompt and response text is never stored from telemetry: the bridge already sends the transcript. Set these where Claude Code runs (the Cloud page includes them). On this machine, `selfship init` sets them for you; see [Claude Code usage](usage.md#claude-code-usage).
 
 ```
 CLAUDE_CODE_ENABLE_TELEMETRY=1

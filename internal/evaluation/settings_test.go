@@ -196,7 +196,7 @@ printf '%s' '{"type":"result","result":"{\"ok\":true}"}'
 	if !ok || !claude.Callable || !has(claude.Models, "opus") {
 		t.Fatalf("claude = %+v", claude)
 	}
-	assertCLI(t, "claude_code", "opus", argv, []string{"--tools", "--strict-mcp-config", `{"disableAllHooks":true}`, "--system-prompt\nsys"})
+	assertCLI(t, "claude_code", "opus", argv, []string{"--tools", "--strict-mcp-config", `{"disableAllHooks":true,"env":{"CLAUDE_CODE_ENABLE_TELEMETRY":"0"}}`, "--system-prompt\nsys"})
 	if got, _ := os.ReadFile(argv); strings.Contains(string(got), "--bare") {
 		t.Fatalf("--bare ignores the Claude OAuth login:\n%s", got)
 	}

@@ -13,7 +13,7 @@ import (
 // and the one used before the Aptsy rename. Uninstall removes entries under both.
 var installNames = []string{"selfship", legacyName}
 
-// RemoveInstalledConfig deletes Selfship hook and MCP entries from tool configs.
+// RemoveInstalledConfig deletes Selfship hook, MCP and telemetry entries from tool configs.
 // Other settings in those files are left in place. Missing files are skipped.
 // Returned warnings are files that could not be edited.
 func RemoveInstalledConfig(home string) []string {
@@ -24,7 +24,12 @@ func RemoveInstalledConfig(home string) []string {
 		}
 	}
 
-	note(filepath.Join(home, ".claude", "settings.json"), stripHooksFile(filepath.Join(home, ".claude", "settings.json")))
+	claudeSettings := filepath.Join(home, ".claude", "settings.json")
+	note(claudeSettings, editJSON(claudeSettings, func(doc map[string]any) bool {
+		hooks := stripHooksDocument(doc)
+		telemetry := stripTelemetryDocument(doc)
+		return hooks || telemetry
+	}))
 	note(filepath.Join(home, ".claude.json"), stripMCPFile(filepath.Join(home, ".claude.json")))
 	note(filepath.Join(home, ".cursor", "hooks.json"), stripHooksFile(filepath.Join(home, ".cursor", "hooks.json")))
 	note(filepath.Join(home, ".cursor", "mcp.json"), stripMCPFile(filepath.Join(home, ".cursor", "mcp.json")))

@@ -3,8 +3,10 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/selfship-ai/selfship/internal/ingestkey"
+	initpkg "github.com/selfship-ai/selfship/internal/init"
 )
 
 // runIngestKey prints the key that turns on /api/v1/ingest, creating it on
@@ -33,6 +35,14 @@ func runIngestKey() int {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
+	}
+	if rotate {
+		// Local Claude Code telemetry sends the key too; keep it in step.
+		if home, err := os.UserHomeDir(); err == nil {
+			if err := initpkg.RefreshClaudeTelemetryKey(filepath.Join(home, ".claude"), key); err != nil {
+				fmt.Fprintf(os.Stderr, "ingest-key: updating Claude Code telemetry: %v\n", err)
+			}
+		}
 	}
 	fmt.Println(key)
 	fmt.Fprintf(os.Stderr, `
