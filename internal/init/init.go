@@ -112,8 +112,55 @@ func WriteConfig(tools []Tool, webserverAddr, mcpAddr, dataDir string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
+	path := filepath.Join(dir, "config.yml")
 	content := ConfigYAML(tools, webserverAddr, mcpAddr, dataDir)
-	return os.WriteFile(filepath.Join(dir, "config.yml"), []byte(content), 0o644)
+	kept, err := keptSections(path)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(content+kept), 0o644)
+}
+
+// keptByInit are config.yml sections a person writes by hand. selfship init
+// rewrites the file, so it carries these over from the file it replaces.
+var keptByInit = []string{"people"}
+
+// keptSections returns the keptByInit sections of the config at path as YAML,
+// or "" when there is no file or none of them is set.
+func keptSections(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", nil
+		}
+		return "", err
+	}
+	var root yaml.Node
+	if err := yaml.Unmarshal(data, &root); err != nil {
+		// Running init is how a broken file gets replaced, so keep a copy
+		// of it rather than refuse.
+		return "", os.WriteFile(path+".bak", data, 0o644)
+	}
+	if len(root.Content) == 0 || root.Content[0].Kind != yaml.MappingNode {
+		return "", nil
+	}
+	top := root.Content[0]
+	out := &yaml.Node{Kind: yaml.MappingNode}
+	for _, key := range keptByInit {
+		for i := 0; i+1 < len(top.Content); i += 2 {
+			if top.Content[i].Value == key {
+				out.Content = append(out.Content, top.Content[i], top.Content[i+1])
+			}
+		}
+	}
+	if len(out.Content) == 0 {
+		return "", nil
+	}
+	b, err := yaml.Marshal(out)
+	if err != nil {
+		return "", err
+	}
+	return "\n" + string(b), nil
 }
 
 // InstallHooks installs hook configurations for each enabled tool.

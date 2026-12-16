@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/selfship-ai/selfship/internal/apphome"
+	"gopkg.in/yaml.v3"
 )
 
 func TestConfiguredTools(t *testing.T) {
@@ -34,6 +35,70 @@ func TestConfiguredTools(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].Name != "cursor" || !got[0].Enabled {
 		t.Fatalf("tools %+v", got)
+	}
+}
+
+func TestWriteConfigKeepsPeople(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	path := apphome.In(home, "config.yml")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := "version: 1\nlog_json: true\npeople:\n  - name: Ana\n    emails: [ana@work.example]\n    unknown: true\n"
+	if err := os.WriteFile(path, []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tools := []Tool{{Name: "cursor", HomeDir: filepath.Join(home, "cursor"), HookType: "bridge", Enabled: true}}
+	if err := WriteConfig(tools, "127.0.0.1:45117", "127.0.0.1:45118", filepath.Join(home, "data")); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		LogJSON bool `yaml:"log_json"`
+		People  []struct {
+			Name    string   `yaml:"name"`
+			Emails  []string `yaml:"emails"`
+			Unknown bool     `yaml:"unknown"`
+		} `yaml:"people"`
+		Tools map[string]any `yaml:"tools"`
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := yaml.Unmarshal(b, &got); err != nil {
+		t.Fatalf("%v\n%s", err, b)
+	}
+	if len(got.People) != 1 || got.People[0].Name != "Ana" || !got.People[0].Unknown || len(got.People[0].Emails) != 1 {
+		t.Fatalf("people not kept:\n%s", b)
+	}
+	if got.Tools["cursor"] == nil {
+		t.Fatalf("tools missing:\n%s", b)
+	}
+	if got.LogJSON {
+		t.Fatalf("only people should be carried over:\n%s", b)
+	}
+}
+
+func TestWriteConfigReplacesUnreadableOldConfig(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	path := apphome.In(home, "config.yml")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	broken := "people: [\n"
+	if err := os.WriteFile(path, []byte(broken), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteConfig(nil, "127.0.0.1:45117", "127.0.0.1:45118", filepath.Join(home, "data")); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(path + ".bak"); string(b) != broken {
+		t.Fatalf("backup %q", b)
+	}
+	if _, _, err := ConfiguredTools(); err != nil {
+		t.Fatalf("new config does not read: %v", err)
 	}
 }
 
