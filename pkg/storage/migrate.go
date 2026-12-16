@@ -652,6 +652,27 @@ ALTER TABLE sessions ADD COLUMN origin TEXT NOT NULL DEFAULT '';
 -- Only a Claude Code cloud session has a remote session id.
 UPDATE sessions SET origin = 'cloud' WHERE remote_session_id <> '';
 `},
+	{22, "behaviour_people", `
+-- person is a pkg/people key ("person:<name>", "email:<email>", "account:<id>",
+-- or "unknown"), set when a behaviour pass or AutoAlign writes the row.
+ALTER TABLE behaviour_turns ADD COLUMN person TEXT NOT NULL DEFAULT '';
+ALTER TABLE autoalign_turns ADD COLUMN person TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_autoalign_turns_cycle_person ON autoalign_turns(cycle_id, person);
+
+-- One behaviour summary per person, replaced by every pass.
+CREATE TABLE IF NOT EXISTS behaviour_people (
+    person TEXT PRIMARY KEY,
+    name TEXT NOT NULL DEFAULT '',
+    listed INTEGER NOT NULL DEFAULT 0,
+    sessions INTEGER NOT NULL DEFAULT 0,
+    turns INTEGER NOT NULL DEFAULT 0,
+    summary_json TEXT NOT NULL DEFAULT ''
+);
+
+-- Rows from earlier passes have no person; ask for a pass that sets them.
+UPDATE behaviour_runs SET requested = 1, request_seq = request_seq + 1
+WHERE id = 1 AND last_success_at != '';
+`},
 }
 
 func (s *Store) migrate() error {

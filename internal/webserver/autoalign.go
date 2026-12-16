@@ -124,7 +124,7 @@ func (s *Server) handleBehaviourAutoAlign(w http.ResponseWriter, r *http.Request
 		http.Error(w, "store unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	page, err := s.loadBehaviourPage()
+	page, err := s.loadBehaviourPage(requestedPerson(r))
 	if err != nil {
 		http.Error(w, "failed to load behaviour", http.StatusInternalServerError)
 		return
@@ -137,7 +137,7 @@ func (s *Server) handleBehaviourAutoAlign(w http.ResponseWriter, r *http.Request
 			reqCycleID = id
 		}
 	}
-	aa, err := s.loadAutoAlignData(reqCycleID, selTool, selSID, r)
+	aa, err := s.loadAutoAlignData(reqCycleID, selTool, selSID, page.PersonQuery, r)
 	if err != nil {
 		http.Error(w, "failed to load autoalign", http.StatusInternalServerError)
 		return
@@ -175,8 +175,9 @@ func (s *Server) handleBehaviourAutoAlignSession(w http.ResponseWriter, r *http.
 		cycleID = activeCycle.ID
 	}
 	isViewingActive := activeCycle != nil && cycleID == activeCycle.ID
+	person := strings.TrimSpace(r.URL.Query().Get("person"))
 
-	sessions, err := s.store.ListAutoAlignSessions(cycleID, autoAlignSessionsLimit)
+	sessions, err := s.store.ListAutoAlignSessionsFor(cycleID, personKey(requestedPerson(r)), autoAlignSessionsLimit)
 	if err != nil {
 		http.Error(w, "failed to load sessions", http.StatusInternalServerError)
 		return
@@ -184,7 +185,7 @@ func (s *Server) handleBehaviourAutoAlignSession(w http.ResponseWriter, r *http.
 	var matched *autoAlignSessionRow
 	for _, raw := range sessions {
 		if raw.Tool == tool && raw.SessionID == sid {
-			row := buildAutoAlignSessionRow(raw, isViewingActive, true)
+			row := buildAutoAlignSessionRow(raw, isViewingActive, true, person)
 			matched = &row
 			break
 		}
@@ -215,6 +216,9 @@ func (s *Server) handleBehaviourAutoAlignEvaluate(w http.ResponseWriter, r *http
 	}
 	q := url.Values{}
 	q.Set("checked", "1")
+	if p := strings.TrimSpace(r.FormValue("person")); p != "" {
+		q.Set("person", p)
+	}
 	q.Set("evaluated", strconv.Itoa(res.TurnsEvaluated))
 	q.Set("sessions", strconv.Itoa(res.SessionsProcessed))
 	if res.TurnsPending > 0 {
@@ -223,7 +227,7 @@ func (s *Server) handleBehaviourAutoAlignEvaluate(w http.ResponseWriter, r *http
 	http.Redirect(w, r, "/behaviour/autoalign?"+q.Encode(), http.StatusSeeOther)
 }
 
-func (s *Server) loadAutoAlignData(reqCycleID int64, selTool, selSID string, r *http.Request) (autoAlignData, error) {
+func (s *Server) loadAutoAlignData(reqCycleID int64, selTool, selSID, person string, r *http.Request) (autoAlignData, error) {
 	rawCycles, err := s.store.ListAutoAlignCycles(autoAlignCyclesLimit)
 	if err != nil {
 		return autoAlignData{}, err
@@ -270,7 +274,7 @@ func (s *Server) loadAutoAlignData(reqCycleID int64, selTool, selSID string, r *
 	data.HasPastCycles = len(data.Cycles) > 1
 
 	cycleID := viewingCopy.ID
-	stats, err := s.store.GetAutoAlignStats(cycleID)
+	stats, err := s.store.GetAutoAlignStatsFor(cycleID, personKey(orDefaultPerson(person)))
 	if err != nil {
 		return autoAlignData{}, err
 	}
@@ -297,7 +301,7 @@ func (s *Server) loadAutoAlignData(reqCycleID int64, selTool, selSID string, r *
 		}
 	}
 
-	rawSessions, err := s.store.ListAutoAlignSessions(cycleID, autoAlignSessionsLimit)
+	rawSessions, err := s.store.ListAutoAlignSessionsFor(cycleID, personKey(orDefaultPerson(person)), autoAlignSessionsLimit)
 	if err != nil {
 		return autoAlignData{}, err
 	}
@@ -317,7 +321,7 @@ func (s *Server) loadAutoAlignData(reqCycleID int64, selTool, selSID string, r *
 
 	data.Sessions = make([]autoAlignSessionRow, 0, len(rawSessions))
 	for i, rs := range rawSessions {
-		data.Sessions = append(data.Sessions, buildAutoAlignSessionRow(rs, data.IsViewingActive, i == selectedIdx))
+		data.Sessions = append(data.Sessions, buildAutoAlignSessionRow(rs, data.IsViewingActive, i == selectedIdx, person))
 	}
 
 	detail, err := s.loadAutoAlignSessionDetail(data.Sessions[selectedIdx])
@@ -386,7 +390,7 @@ func buildAutoAlignCycleOption(c storage.AutoAlignCycle, selected bool) autoAlig
 	}
 }
 
-func buildAutoAlignSessionRow(r storage.AutoAlignSessionSummary, isViewingActive, selected bool) autoAlignSessionRow {
+func buildAutoAlignSessionRow(r storage.AutoAlignSessionSummary, isViewingActive, selected bool, person string) autoAlignSessionRow {
 	title := oneLine(r.Title, 110)
 	if title == "" {
 		title = shortSessionID(r.SessionID)
@@ -401,6 +405,9 @@ func buildAutoAlignSessionRow(r storage.AutoAlignSessionSummary, isViewingActive
 	}
 	q.Set("tool", r.Tool)
 	q.Set("session_id", r.SessionID)
+	if person != "" {
+		q.Set("person", person)
+	}
 	qs := q.Encode()
 
 	partialQ := url.Values{}
@@ -409,6 +416,9 @@ func buildAutoAlignSessionRow(r storage.AutoAlignSessionSummary, isViewingActive
 	}
 	partialQ.Set("tool", r.Tool)
 	partialQ.Set("session_id", r.SessionID)
+	if person != "" {
+		partialQ.Set("person", person)
+	}
 
 	row := autoAlignSessionRow{
 		CycleID:        r.CycleID,

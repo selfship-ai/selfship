@@ -63,6 +63,8 @@ type AutoAlignTurn struct {
 	PredictedAt        string
 	EvaluatedAt        string
 	UpdatedAt          string
+	// Person is the pkg/people key of the session's person.
+	Person string
 }
 
 // AutoAlignStats summarizes aggregate AutoAlign trust and accuracy metrics for a cycle.
@@ -115,7 +117,7 @@ const autoAlignTurnColumns = `id, cycle_id, cycle_started_at, session_rowid, too
 	prev_user_excerpt, agent_excerpt, steering_json, why_json, attributions_json, evidence_json,
 	matched_turns, total_turns, actual_reply_excerpt, actual_dtype, actual_why, actual_source,
 	hit_dtype_top1, hit_dtype_top3, hit_why_top1, hit_why_top3,
-	predicted_at, evaluated_at, updated_at`
+	predicted_at, evaluated_at, updated_at, person`
 
 // ActiveAutoAlignCycle returns the currently active AutoAlign cycle (opened by the
 // latest successful FinishBehaviourRun), or nil if no behaviour run has succeeded yet.
@@ -268,8 +270,8 @@ func (s *Store) UpsertAutoAlignPending(t AutoAlignTurn) error {
 			agent_message_id, human_message_id,
 			status, mode, model, work_type, prev_failed, phase, prev_why,
 			prev_user_excerpt, agent_excerpt, steering_json, why_json, attributions_json, evidence_json,
-			matched_turns, total_turns, predicted_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			matched_turns, total_turns, predicted_at, updated_at, person
+		) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(cycle_id, tool, session_id, turn_idx) DO UPDATE SET
 			session_rowid = CASE WHEN excluded.session_rowid > 0 THEN excluded.session_rowid ELSE autoalign_turns.session_rowid END,
 			cycle_started_at = CASE WHEN excluded.cycle_started_at != '' THEN excluded.cycle_started_at ELSE autoalign_turns.cycle_started_at END,
@@ -289,12 +291,13 @@ func (s *Store) UpsertAutoAlignPending(t AutoAlignTurn) error {
 			matched_turns = excluded.matched_turns,
 			total_turns = excluded.total_turns,
 			predicted_at = excluded.predicted_at,
-			updated_at = excluded.updated_at
+			updated_at = excluded.updated_at,
+			person = excluded.person
 		WHERE autoalign_turns.status = 'pending'`,
 		t.CycleID, t.CycleStartedAt, t.SessionRowID, t.Tool, t.SessionID, t.TurnIdx, t.AgentMessageID,
 		AutoAlignStatusPending, t.Mode, t.Model, t.WorkType, t.PrevFailed, t.Phase, t.PrevWhy,
 		t.PrevUserExcerpt, t.AgentExcerpt, t.SteeringJSON, t.WhyJSON, t.AttributionsJSON, t.EvidenceJSON,
-		t.MatchedTurns, t.TotalTurns, t.PredictedAt, t.UpdatedAt,
+		t.MatchedTurns, t.TotalTurns, t.PredictedAt, t.UpdatedAt, t.Person,
 	)
 	if err != nil {
 		return fmt.Errorf("storage: upsert autoalign pending: %w", err)
@@ -340,8 +343,8 @@ func (s *Store) UpsertAutoAlignEvaluated(t AutoAlignTurn) error {
 			prev_user_excerpt, agent_excerpt, steering_json, why_json, attributions_json, evidence_json,
 			matched_turns, total_turns, actual_reply_excerpt, actual_dtype, actual_why, actual_source,
 			hit_dtype_top1, hit_dtype_top3, hit_why_top1, hit_why_top3,
-			predicted_at, evaluated_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			predicted_at, evaluated_at, updated_at, person
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(cycle_id, tool, session_id, turn_idx) DO UPDATE SET
 			session_rowid = CASE WHEN excluded.session_rowid > 0 THEN excluded.session_rowid ELSE autoalign_turns.session_rowid END,
 			cycle_started_at = CASE WHEN excluded.cycle_started_at != '' THEN excluded.cycle_started_at ELSE autoalign_turns.cycle_started_at END,
@@ -358,13 +361,14 @@ func (s *Store) UpsertAutoAlignEvaluated(t AutoAlignTurn) error {
 			hit_why_top1 = excluded.hit_why_top1,
 			hit_why_top3 = excluded.hit_why_top3,
 			evaluated_at = excluded.evaluated_at,
-			updated_at = excluded.updated_at`,
+			updated_at = excluded.updated_at,
+			person = CASE WHEN excluded.person != '' THEN excluded.person ELSE autoalign_turns.person END`,
 		t.CycleID, t.CycleStartedAt, t.SessionRowID, t.Tool, t.SessionID, t.TurnIdx, t.AgentMessageID, t.HumanMessageID,
 		AutoAlignStatusEvaluated, t.Mode, t.Model, t.WorkType, t.PrevFailed, t.Phase, t.PrevWhy,
 		t.PrevUserExcerpt, t.AgentExcerpt, t.SteeringJSON, t.WhyJSON, t.AttributionsJSON, t.EvidenceJSON,
 		t.MatchedTurns, t.TotalTurns, t.ActualReplyExcerpt, t.ActualDType, t.ActualWhy, t.ActualSource,
 		boolInt(t.HitDTypeTop1), boolInt(t.HitDTypeTop3), boolInt(t.HitWhyTop1), boolInt(t.HitWhyTop3),
-		t.PredictedAt, t.EvaluatedAt, t.UpdatedAt,
+		t.PredictedAt, t.EvaluatedAt, t.UpdatedAt, t.Person,
 	)
 	if err != nil {
 		return fmt.Errorf("storage: upsert autoalign evaluated: %w", err)
@@ -374,6 +378,12 @@ func (s *Store) UpsertAutoAlignEvaluated(t AutoAlignTurn) error {
 
 // GetAutoAlignStats returns aggregate trust and accuracy metrics for one cycle.
 func (s *Store) GetAutoAlignStats(cycleID int64) (AutoAlignStats, error) {
+	return s.GetAutoAlignStatsFor(cycleID, "")
+}
+
+// GetAutoAlignStatsFor is GetAutoAlignStats for one person's sessions; an
+// empty person counts everyone.
+func (s *Store) GetAutoAlignStatsFor(cycleID int64, person string) (AutoAlignStats, error) {
 	if cycleID <= 0 {
 		return AutoAlignStats{}, nil
 	}
@@ -390,8 +400,8 @@ func (s *Store) GetAutoAlignStats(cycleID int64) (AutoAlignStats, error) {
 			COALESCE(SUM(CASE WHEN status = 'evaluated' AND actual_why != '' AND actual_why != 'unclear' AND hit_why_top1 != 0 THEN 1 ELSE 0 END), 0),
 			COALESCE(SUM(CASE WHEN status = 'evaluated' AND actual_why != '' AND actual_why != 'unclear' AND hit_why_top3 != 0 THEN 1 ELSE 0 END), 0)
 		FROM autoalign_turns
-		WHERE cycle_id = ?`,
-		cycleID,
+		WHERE cycle_id = ? AND (? = '' OR person = ?)`,
+		cycleID, person, person,
 	).Scan(
 		&st.TotalSessions,
 		&st.EvaluatedTurns,
@@ -420,6 +430,12 @@ func (s *Store) GetAutoAlignStats(cycleID int64) (AutoAlignStats, error) {
 // ListAutoAlignSessions lists sessions with AutoAlign records in one cycle,
 // most recently updated first.
 func (s *Store) ListAutoAlignSessions(cycleID int64, limit int) ([]AutoAlignSessionSummary, error) {
+	return s.ListAutoAlignSessionsFor(cycleID, "", limit)
+}
+
+// ListAutoAlignSessionsFor is ListAutoAlignSessions for one person's sessions;
+// an empty person lists everyone's.
+func (s *Store) ListAutoAlignSessionsFor(cycleID int64, person string, limit int) ([]AutoAlignSessionSummary, error) {
 	if cycleID <= 0 {
 		return nil, nil
 	}
@@ -451,11 +467,11 @@ func (s *Store) ListAutoAlignSessions(cycleID int64, limit int) ([]AutoAlignSess
 			COALESCE(NULLIF(s.last_updated_at, ''), NULLIF(s.ingested_at, ''), NULLIF(s.created_at, ''), MAX(a.updated_at)) AS last_updated
 		FROM autoalign_turns a
 		LEFT JOIN sessions s ON s.tool = a.tool AND s.session_id = a.session_id
-		WHERE a.cycle_id = ?
+		WHERE a.cycle_id = ? AND (? = '' OR a.person = ?)
 		GROUP BY a.cycle_id, a.tool, a.session_id
 		ORDER BY SUM(CASE WHEN a.status = 'pending' THEN 1 ELSE 0 END) > 0 DESC, last_updated DESC, MAX(a.updated_at) DESC, a.tool, a.session_id
 		LIMIT ?`,
-		KindUserText, cycleID, limit,
+		KindUserText, cycleID, person, person, limit,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("storage: list autoalign sessions: %w", err)
@@ -653,7 +669,7 @@ func scanAutoAlignTurn(sc autoAlignScanner) (AutoAlignTurn, error) {
 		&t.PrevUserExcerpt, &t.AgentExcerpt, &t.SteeringJSON, &t.WhyJSON, &t.AttributionsJSON, &t.EvidenceJSON,
 		&t.MatchedTurns, &t.TotalTurns, &t.ActualReplyExcerpt, &t.ActualDType, &t.ActualWhy, &t.ActualSource,
 		&hD1, &hD3, &hW1, &hW3,
-		&t.PredictedAt, &t.EvaluatedAt, &t.UpdatedAt,
+		&t.PredictedAt, &t.EvaluatedAt, &t.UpdatedAt, &t.Person,
 	)
 	if err != nil {
 		return AutoAlignTurn{}, err

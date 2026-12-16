@@ -33,6 +33,15 @@ The earlier `exp/decision-whys` v1 experiment framed decisions only around agent
    - Auth/billing errors (`401`, `402`, `403`) abort the pass immediately and record `status = 'error'`.
 3. **Aggregation & Serving (`internal/webserver/behaviour.go`, `behaviour.templ`, `uiassets/behaviour.js`):** `buildSummary` computes insights, mines workflows from collapsed phase sequences (consecutive repeats merged, `continue` dropped, paths of length 2–6), keeps a path only when no one-step extension covers ≥70% of its sessions, folds two-phase oscillations into one loop, and keeps whole-session paths that the closed-path rule would otherwise hide. Trigger and chain breakdowns are stored in the same `behaviour_runs.summary_json` snapshot. `/behaviour` reads that single row, renders the top 6 workflows with a client-side expand toggle, and polls every 3s while running/queued (wrapped in an IIFE so HTMX `hx-boost` navigation cleanly tears down timers).
 
+### Per person
+
+Sessions now come from several people (cloud ingest, telemetry), so behaviour is learnt per person. The person of a session comes from the `people:` list in `config.yml` ([people.md](people.md)), resolved again at the start of every pass and every AutoAlign session.
+
+- **Pass:** `AnalysePeople` labels every session once, as before; labels are keyed by content, so they stay shared. Each `behaviour_turns` row gets the session's person key (`person:<name>`, `email:…`, `account:…`, or `unknown`). The runner stores the all-people summary in `behaviour_runs.summary_json` as before, and one summary per person in `behaviour_people` (migration 22), replaced every pass.
+- **Predictions:** `ModelTurns` gives a person's model their own turns once they have `MinPersonTurns` (40), otherwise everyone's (`Prediction.EveryoneFallback`). AutoAlign uses the model of the session's person and writes `autoalign_turns.person`; cycles stay shared. `SampleReplayFor` and the holdout metrics use the person's turns only, so Verify measures how well their own history predicts them.
+- **UI:** `?person=` picks the person (`all` for everyone). With none, the pages show the person with `unknown: true`, else everyone. The picker lists everyone in `behaviour_people`, most decisions first; a person with no summary yet gets a note to run a pass.
+- **Upgrade:** migration 22 adds the columns and asks for a pass when one has run before, so turns and summaries get people within a minute of the upgrade. Until that pass ends, a person's page shows the note above.
+
 ## How to operate
 
 - **Configure:** Open `http://127.0.0.1:45117/settings#settings-labels`, choose **TypeSafe** (`jev-1.14.0`) or **OpenRouter** (`typesafe/jev-1.14`), and save an API key. Environment overrides (`DIRECTION_PROVIDER`, `TYPESAFE_API_KEY`, `OPENROUTER_API_KEY`) also apply.
@@ -42,6 +51,8 @@ The earlier `exp/decision-whys` v1 experiment framed decisions only around agent
 - **Watch for:** `401`/`402`/`403` errors from TypeSafe or OpenRouter surface as a red banner on `/behaviour` and a `behaviour analysis failed` warning in `selfship.log`.
 
 ## Limits and follow-ups
+
+- AutoAlign rows keep the person they were written with. Editing `people:` regroups behaviour on the next pass, but AutoAlign rows already in a cycle keep their old person until the next cycle.
 
 - Labels are produced by Jev (`jev-1.14.0` / `typesafe/jev-1.14`) and have not yet been benchmarked against a 100–200 turn hand-labelled validation set.
 - `behaviour_labels` caches by content hash; changing prompt wording invalidates only the affected question automatically because instructions are included in the hash.

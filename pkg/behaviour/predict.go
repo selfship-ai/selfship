@@ -82,6 +82,9 @@ type Prediction struct {
 	Attributions     []FeatureShift `json:"attributions"`
 	Evidence         []EvidenceTurn `json:"evidence"`
 	Warning          string         `json:"warning,omitempty"`
+	// EveryoneFallback is set when the person had fewer than MinPersonTurns
+	// decision turns, so the prediction used everyone's turns.
+	EveryoneFallback bool `json:"everyone_fallback,omitempty"`
 }
 
 // HoldoutMetrics summarizes chronological holdout accuracy and calibration of
@@ -366,12 +369,22 @@ func featureLabel(f string) string {
 
 // Predict evaluates a scenario against the learned behavioral associations in store.
 func Predict(ctx context.Context, store *storage.Store, client inference.ChoiceClient, req ScenarioRequest) (Prediction, error) {
-	turns, err := store.ListBehaviourTurns()
+	return PredictFor(ctx, store, client, "", req)
+}
+
+// PredictFor is Predict for one person: it learns from that person's turns,
+// or from everyone's when they have fewer than MinPersonTurns. An empty
+// person learns from everyone.
+func PredictFor(ctx context.Context, store *storage.Store, client inference.ChoiceClient, person string, req ScenarioRequest) (Prediction, error) {
+	all, err := store.ListBehaviourTurns()
 	if err != nil {
 		return Prediction{}, err
 	}
+	turns, personal := ModelTurns(all, person)
 	model := NewAssociationModel(turns)
-	return predictWithModel(ctx, store, client, model, turns, req, "")
+	pred, err := predictWithModel(ctx, store, client, model, turns, req, "")
+	pred.EveryoneFallback = person != "" && !personal
+	return pred, err
 }
 
 func predictWithModel(
@@ -1304,10 +1317,17 @@ func brierScore(dist map[string]float64, classes []string, truth string) float64
 // SampleReplay loads one real turn from the chronological holdout (last 25% of
 // sessions) and predicts it using only the train-split model (no leakage).
 func SampleReplay(ctx context.Context, store *storage.Store, client inference.ChoiceClient, mode string, index int) (ReplayCase, error) {
-	turns, err := store.ListBehaviourTurns()
+	return SampleReplayFor(ctx, store, client, "", mode, index)
+}
+
+// SampleReplayFor is SampleReplay over one person's turns only, so it shows
+// how well their own history predicts them. An empty person uses everyone.
+func SampleReplayFor(ctx context.Context, store *storage.Store, client inference.ChoiceClient, person, mode string, index int) (ReplayCase, error) {
+	all, err := store.ListBehaviourTurns()
 	if err != nil {
 		return ReplayCase{}, err
 	}
+	turns := TurnsFor(all, person)
 	train, test, _, _ := splitChronological(turns)
 	if len(train) == 0 || len(test) == 0 {
 		return ReplayCase{}, fmt.Errorf("not enough sessions yet for a holdout replay")

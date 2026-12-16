@@ -15,6 +15,7 @@ templ behaviourAutoAlignSection(page behaviourPage) {
 			</div>
 			if page.AutoAlign.IsViewingActive && page.AutoAlign.ViewingCycle != nil && page.AutoAlign.HasBehaviourData {
 				<form method="post" action="/behaviour/autoalign/evaluate" class="beh-header-action">
+					<input type="hidden" name="person" value={ page.PersonQuery }/>
 					<button
 						type="submit"
 						class="settings-btn settings-btn--secondary"
@@ -22,7 +23,7 @@ templ behaviourAutoAlignSection(page behaviourPage) {
 					>Check new sessions</button>
 				</form>
 			} else if page.AutoAlign.ViewingCycle != nil && !page.AutoAlign.IsViewingActive {
-				<a class="settings-btn settings-btn--secondary" href="/behaviour/autoalign">Back to active cycle →</a>
+				<a class="settings-btn settings-btn--secondary" href={ templ.SafeURL(withPerson("/behaviour/autoalign", page.PersonQuery)) }>Back to active cycle →</a>
 			}
 		</div>
 		<p class="aa-lead">AutoAlign shadows live coding sessions arriving after your latest behaviour model rebuild, logs its top-3 predicted steering moves and drivers before you reply, and resets cleanly when the next rebuild finishes.</p>
@@ -57,12 +58,13 @@ templ behaviourAutoAlignSection(page behaviourPage) {
 				</div>
 				if page.AutoAlign.HasPastCycles {
 					<form method="get" action="/behaviour/autoalign" class="aa-cycle-picker">
+						<input type="hidden" name="person" value={ page.PersonQuery }/>
 						<label class="aa-cycle-picker-label" for="aa-cycle-select">Cycle</label>
 						<select
 							id="aa-cycle-select"
 							name="cycle"
 							class="select select-bordered select-sm aa-cycle-select"
-							onchange="if(this.value==='active'){window.location='/behaviour/autoalign';}else{this.form.submit();}"
+							onchange="this.form.submit()"
 						>
 							for _, c := range page.AutoAlign.Cycles {
 								if c.IsActive {

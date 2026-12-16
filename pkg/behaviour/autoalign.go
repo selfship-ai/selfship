@@ -197,6 +197,8 @@ func AutoAlignSession(ctx context.Context, store *storage.Store, tool, sessionID
 	if len(trainTurns) == 0 {
 		trainTurns = allTurns
 	}
+	person := sessionPerson(store, tool, sessionID)
+	trainTurns, _ = ModelTurns(trainTurns, person.Key)
 	model := NewAssociationModel(trainTurns)
 
 	existingRows, err := store.ListAutoAlignTurnsBySession(cycle.ID, tool, sessionID)
@@ -281,6 +283,7 @@ func AutoAlignSession(ctx context.Context, store *storage.Store, tool, sessionID
 		rec.HitWhyTop1 = actualWhy != "" && actualWhy != "unclear" && hitChoices(whyChoices, actualWhy, 1)
 		rec.HitWhyTop3 = actualWhy != "" && actualWhy != "unclear" && hitChoices(whyChoices, actualWhy, 3)
 		rec.Status = storage.AutoAlignStatusEvaluated
+		rec.Person = person.Key
 		now := time.Now().UTC().Format(time.RFC3339)
 		rec.EvaluatedAt = now
 		rec.UpdatedAt = now
@@ -310,6 +313,7 @@ func AutoAlignSession(ctx context.Context, store *storage.Store, tool, sessionID
 			pred, workType, agentReply := predictForStep(ctx, store, model, trainTurns, tool, prev, nextTurnIdx, prevWhy, sessKey, stepCache)
 			rec := buildAutoAlignRecord(cycle, rowID, tool, sessionID, nextTurnIdx, agentMsgIDs[lastIdx], 0, workType, prev, agentReply, prevWhy, pred)
 			rec.Status = storage.AutoAlignStatusPending
+			rec.Person = person.Key
 			if err := store.UpsertAutoAlignPending(rec); err != nil {
 				return res, err
 			}
@@ -417,6 +421,9 @@ func FinalizeAutoAlignCycle(ctx context.Context, store *storage.Store, closingCy
 		rec.ActualDType = bt.DType
 		rec.ActualWhy = bt.Why
 		rec.ActualSource = autoAlignSourceTurn
+		if rec.Person == "" {
+			rec.Person = bt.Person
+		}
 		rec.HitDTypeTop1 = hitChoices(steeringChoices, bt.DType, 1)
 		rec.HitDTypeTop3 = hitChoices(steeringChoices, bt.DType, 3)
 		rec.HitWhyTop1 = bt.Why != "" && bt.Why != "unclear" && hitChoices(whyChoices, bt.Why, 1)

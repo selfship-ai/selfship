@@ -1,0 +1,121 @@
+package webserver
+
+import (
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/selfship-ai/selfship/internal/apphome"
+	"github.com/selfship-ai/selfship/pkg/behaviour"
+	"github.com/selfship-ai/selfship/pkg/skills"
+	"github.com/selfship-ai/selfship/pkg/storage"
+)
+
+func getBehaviour(t *testing.T, h http.Handler, target string) string {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	req.RemoteAddr = "127.0.0.1:9"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET %s status = %d", target, rec.Code)
+	}
+	return rec.Body.String()
+}
+
+func TestBehaviourPageShowsOnePersonAtATime(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv(skills.DirectionClassifierEnv, "")
+	t.Setenv(skills.DirectionProviderEnv, "")
+	t.Setenv(skills.TypesafeKeyEnv, "")
+	t.Setenv(skills.OpenRouterKeyEnv, "")
+	cfg := apphome.In(home, "config.yml")
+	if err := os.MkdirAll(filepath.Dir(cfg), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg, []byte("people:\n  - name: Ana\n    emails: [ana@work.example]\n    unknown: true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	summary := func(insight string, sessions, turns int) string {
+		b, _ := json.Marshal(behaviour.Summary{
+			Sessions: sessions, TotalTurns: turns, DecisionTurns: turns,
+			Insights: []behaviour.Insight{{Title: insight, Metric: "1", Body: "b", Tone: "info"}},
+		})
+		return string(b)
+	}
+	if err := store.FinishBehaviourRun(time.Now().UTC(), 0, "ok", "", 30, 300, summary("Everyone insight", 30, 300)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ReplaceBehaviourPeople([]storage.BehaviourPerson{
+		{Person: "person:Ana", Name: "Ana", Listed: true, Sessions: 20, Turns: 200, SummaryJSON: summary("Ana insight", 20, 200)},
+		{Person: "email:bo@work.example", Name: "bo@work.example", Sessions: 10, Turns: 100, SummaryJSON: summary("Bo insight", 10, 100)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h := New("127.0.0.1:0", store, nil, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler()
+
+	// No person in the URL: the person who claims unknown sessions.
+	body := getBehaviour(t, h, "/behaviour")
+	for _, want := range []string{"Ana insight", `name="person"`, "Ana · 200 decisions", "bo@work.example · 100 decisions", "All people", "20 sessions · 200 decisions", `href="/behaviour/verify"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("default page missing %q", want)
+		}
+	}
+	if strings.Contains(body, "Bo insight") || strings.Contains(body, "Everyone insight") {
+		t.Error("default page shows someone else's summary")
+	}
+
+	body = getBehaviour(t, h, "/behaviour?person=email%3Abo%40work.example")
+	if !strings.Contains(body, "Bo insight") || strings.Contains(body, "Ana insight") {
+		t.Error("Bo's page does not show Bo's summary")
+	}
+	if !strings.Contains(body, `href="/behaviour/verify?person=email%3Abo%40work.example"`) {
+		t.Error("links on Bo's page drop the person")
+	}
+
+	body = getBehaviour(t, h, "/behaviour?person=all")
+	if !strings.Contains(body, "Everyone insight") || !strings.Contains(body, "30 sessions · 300 decisions") {
+		t.Error("all-people page does not show the combined summary")
+	}
+
+	body = getBehaviour(t, h, "/behaviour?person=person%3ACy")
+	if !strings.Contains(body, "no behaviour for Cy yet") || !strings.Contains(body, "Cy · not analysed yet") {
+		t.Error("a person with no summary is not explained")
+	}
+}
+
+func TestBehaviourPageWithoutPeopleShowsEveryone(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	b, _ := json.Marshal(behaviour.Summary{Sessions: 3, TotalTurns: 9, DecisionTurns: 9, Insights: []behaviour.Insight{{Title: "Everyone insight", Tone: "info"}}})
+	if err := store.FinishBehaviourRun(time.Now().UTC(), 0, "ok", "", 3, 9, string(b)); err != nil {
+		t.Fatal(err)
+	}
+	h := New("127.0.0.1:0", store, nil, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler()
+	body := getBehaviour(t, h, "/behaviour")
+	if !strings.Contains(body, "Everyone insight") {
+		t.Error("page without a people list does not show everyone")
+	}
+	if strings.Contains(body, `id="beh-person-select"`) {
+		t.Error("picker shown with nobody to pick")
+	}
+}

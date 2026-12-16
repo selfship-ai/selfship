@@ -10,7 +10,7 @@ templ behaviourPageView(page behaviourPage) {
 	@shell("Behaviour · Selfship", "behaviour") {
 		<div class="settings-page beh-page">
 			<div class="settings-layout">
-				@behaviourSectionNav(page.View)
+				@behaviourSectionNav(page.View, page.PersonQuery)
 				<div class="settings-main beh-main">
 					<header class="page-header beh-header">
 						<div>
@@ -18,10 +18,14 @@ templ behaviourPageView(page behaviourPage) {
 							<p class="page-lead">How and why you steer your coding agents across sessions.</p>
 						</div>
 						<div class="beh-header-actions">
+							if len(page.People) > 1 {
+								@behaviourPersonPicker(page)
+							}
 							if page.View == "overview" && page.HasData {
-								<a href="/behaviour/verify" class="settings-btn settings-btn--secondary">Verify behaviour</a>
+								<a href={ templ.SafeURL(withPerson("/behaviour/verify", page.PersonQuery)) } class="settings-btn settings-btn--secondary">Verify behaviour</a>
 							}
 							<form method="post" action="/behaviour/analyse" class="beh-header-action">
+								<input type="hidden" name="person" value={ page.PersonQuery }/>
 								<button class="settings-btn settings-btn--primary" type="submit">Analyse Now</button>
 							</form>
 						</div>
@@ -42,6 +46,9 @@ templ behaviourPageView(page behaviourPage) {
 					<div role="alert" class="settings-banner settings-banner--error">
 						<span>{ page.Notice }</span>
 					</div>
+				}
+				if page.PersonMissing {
+					<p class="settings-card-desc">The last pass has no behaviour for { page.PersonName } yet. It is built on the next pass, or now with Analyse Now.</p>
 				}
 				if !page.LastResult.IsZero() {
 					<p class="settings-hint beh-last-run">
@@ -159,25 +166,42 @@ templ behaviourPageView(page behaviourPage) {
 	}
 }
 
-templ behaviourSectionNav(active string) {
+templ behaviourSectionNav(active, person string) {
 	<nav class="settings-nav" aria-label="Behaviour sections">
 		<p class="settings-nav-heading">Behaviour</p>
 		if active == "overview" || active == "" {
-			<a class="settings-nav-link is-active" href="/behaviour" aria-current="page">Overview</a>
+			<a class="settings-nav-link is-active" href={ templ.SafeURL(withPerson("/behaviour", person)) } aria-current="page">Overview</a>
 		} else {
-			<a class="settings-nav-link" href="/behaviour">Overview</a>
+			<a class="settings-nav-link" href={ templ.SafeURL(withPerson("/behaviour", person)) }>Overview</a>
 		}
 		if active == "verify" {
-			<a class="settings-nav-link is-active" href="/behaviour/verify" aria-current="page">Verify</a>
+			<a class="settings-nav-link is-active" href={ templ.SafeURL(withPerson("/behaviour/verify", person)) } aria-current="page">Verify</a>
 		} else {
-			<a class="settings-nav-link" href="/behaviour/verify">Verify</a>
+			<a class="settings-nav-link" href={ templ.SafeURL(withPerson("/behaviour/verify", person)) }>Verify</a>
 		}
 		if active == "autoalign" {
-			<a class="settings-nav-link is-active" href="/behaviour/autoalign" aria-current="page">AutoAlign</a>
+			<a class="settings-nav-link is-active" href={ templ.SafeURL(withPerson("/behaviour/autoalign", person)) } aria-current="page">AutoAlign</a>
 		} else {
-			<a class="settings-nav-link" href="/behaviour/autoalign">AutoAlign</a>
+			<a class="settings-nav-link" href={ templ.SafeURL(withPerson("/behaviour/autoalign", person)) }>AutoAlign</a>
 		}
 	</nav>
+}
+
+// behaviourPersonPicker switches the page to another person's behaviour.
+templ behaviourPersonPicker(page behaviourPage) {
+	<form method="get" action={ templ.SafeURL(behaviourViewPath(page.View)) } class="aa-cycle-picker">
+		<label class="aa-cycle-picker-label" for="beh-person-select">Person</label>
+		<select
+			id="beh-person-select"
+			name="person"
+			class="select select-bordered select-sm aa-cycle-select"
+			onchange="this.form.submit()"
+		>
+			for _, p := range page.People {
+				<option value={ p.Value } selected?={ p.Selected }>{ p.Label }</option>
+			}
+		</select>
+	</form>
 }
 
 templ behaviourDistribution(id, title, kind string, rows []behaviour.BarRow) {
@@ -418,6 +442,7 @@ templ behaviourVerifySection(page behaviourPage) {
 				hx-swap="innerHTML"
 				hx-indicator="#beh-verify-busy"
 			>
+				<input type="hidden" name="person" value={ page.PersonQuery }/>
 				<label class="settings-field">
 					<span class="settings-field-label">Example scenario</span>
 					<textarea
@@ -520,7 +545,7 @@ templ behaviourVerifySection(page behaviourPage) {
 							hx-post="/behaviour/replay"
 							hx-target="#beh-verify-result"
 							hx-swap="innerHTML"
-							hx-include="[name='mode']"
+							hx-include="[name='mode'],[name='person']"
 							hx-vals='{"index":0}'
 							hx-indicator="#beh-verify-busy"
 						>Test on a real past turn</button>
@@ -555,6 +580,9 @@ templ behaviourPredictResult(pred behaviour.Prediction) {
 				<span class="beh-chip"><strong>Empirical</strong> (pure learned associations)</span>
 			}
 			<span class="beh-chip">{ fmt.Sprint(pred.MatchedTurns) } matching turns / { fmt.Sprint(pred.TotalTurns) } total</span>
+			if pred.EveryoneFallback {
+				<span class="beh-chip">Fewer than { fmt.Sprint(behaviour.MinPersonTurns) } of this person's decisions, so this uses everyone's</span>
+			}
 			if pred.InferredWorkType != "" {
 				<span class="beh-chip">Inferred work: <strong>{ pred.InferredWorkType }</strong></span>
 			}
@@ -650,7 +678,7 @@ templ behaviourPredList(choices []behaviour.ChoiceProb, showEmpirical bool, colo
 	</div>
 }
 
-templ behaviourReplayResult(rc behaviour.ReplayCase, mode string) {
+templ behaviourReplayResult(rc behaviour.ReplayCase, mode, person string) {
 	<div class="beh-verify-output">
 		<div class="beh-replay-head">
 			<div>
@@ -672,7 +700,7 @@ templ behaviourReplayResult(rc behaviour.ReplayCase, mode string) {
 				hx-post="/behaviour/replay"
 				hx-target="#beh-verify-result"
 				hx-swap="innerHTML"
-				hx-vals={ fmt.Sprintf(`{"index":%d,"mode":%q}`, rc.Index+1, mode) }
+				hx-vals={ fmt.Sprintf(`{"index":%d,"mode":%q,"person":%q}`, rc.Index+1, mode, person) }
 				hx-indicator="#beh-verify-busy"
 			>Next real turn →</button>
 		</div>
