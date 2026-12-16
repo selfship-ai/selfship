@@ -579,11 +579,40 @@ func containsStr(s, substr string) bool {
 	return false
 }
 
+// hookCommand identifies a hook entry by what it runs. A flat entry (Cursor,
+// Goose) carries "command" itself; a matcher group (Claude Code, Codex) nests
+// {"type", "command"|"url"} objects under "hooks". It returns "" only when the
+// entry names nothing it runs.
 func hookCommand(entry map[string]any) string {
 	if c, ok := entry["command"].(string); ok {
 		return c
 	}
-	return ""
+	nested, ok := entry["hooks"]
+	if !ok {
+		return ""
+	}
+	// Entries built in Go hold []map[string]any; decoded ones hold []any.
+	var items []any
+	if data, err := json.Marshal(nested); err != nil || json.Unmarshal(data, &items) != nil {
+		return ""
+	}
+	parts := make([]string, 0, len(items))
+	for _, item := range items {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		if c, ok := m["command"].(string); ok && c != "" {
+			parts = append(parts, "command:"+c)
+		} else if u, ok := m["url"].(string); ok && u != "" {
+			parts = append(parts, "url:"+u)
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	matcher, _ := entry["matcher"].(string)
+	return "matcher:" + matcher + "\n" + strings.Join(parts, "\n")
 }
 
 func containsHookEntry(arr []any, entry map[string]any) bool {
@@ -616,7 +645,12 @@ func dedupeHookEntries(arr []any) []any {
 			continue
 		}
 		cmd := hookCommand(m)
-		if cmd == "" || seen[cmd] {
+		if cmd == "" {
+			// Not ours to judge: keep entries we cannot identify.
+			out = append(out, existing)
+			continue
+		}
+		if seen[cmd] {
 			continue
 		}
 		seen[cmd] = true
