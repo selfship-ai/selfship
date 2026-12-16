@@ -469,15 +469,15 @@ func buildAutoAlignTurnView(t storage.AutoAlignTurn) autoAlignTurnView {
 		Failed:             t.PrevFailed > 0,
 		Phase:              t.Phase,
 		PrevWhyLabel:       prevWhyLabel,
-		PrevUserExcerpt:    t.PrevUserExcerpt,
+		PrevUserExcerpt:    displayUserText(t.PrevUserExcerpt),
 		AgentExcerpt:       t.AgentExcerpt,
 		SteeringChoices:    behaviour.DecodeChoicesJSON(t.SteeringJSON),
 		WhyChoices:         behaviour.DecodeChoicesJSON(t.WhyJSON),
 		Attributions:       behaviour.DecodeAttributionsJSON(t.AttributionsJSON),
-		Evidence:           behaviour.DecodeEvidenceJSON(t.EvidenceJSON),
+		Evidence:           displayEvidence(behaviour.DecodeEvidenceJSON(t.EvidenceJSON)),
 		MatchedTurns:       t.MatchedTurns,
 		TotalTurns:         t.TotalTurns,
-		ActualReplyExcerpt: t.ActualReplyExcerpt,
+		ActualReplyExcerpt: displayUserText(t.ActualReplyExcerpt),
 		ActualDTypeKey:     t.ActualDType,
 		ActualDTypeLabel:   behaviour.DTypeLabel(t.ActualDType),
 		ActualDTypeDesc:    behaviour.DTypeDesc(t.ActualDType),
@@ -492,6 +492,96 @@ func buildAutoAlignTurnView(t storage.AutoAlignTurn) autoAlignTurnView {
 		HitWhyTop3:         t.HitWhyTop3,
 		PredictedAt:        formatAutoAlignWhen(t.PredictedAt),
 		EvaluatedAt:        formatAutoAlignWhen(t.EvaluatedAt),
+	}
+}
+
+// skillPrefix starts the text Claude Code stores as the person's message when
+// they run a skill: the skill's folder, then its whole body.
+const skillPrefix = "Base directory for this skill:"
+
+// displayUserText shows a skill run as "/name (skill)" instead of the skill's
+// body, which the harness wrote and the person never typed. The turn is still
+// scored: running a skill is a real steering move.
+func displayUserText(s string) string {
+	rest, ok := strings.CutPrefix(strings.TrimSpace(s), skillPrefix)
+	if !ok {
+		return s
+	}
+	fields := strings.Fields(rest)
+	if len(fields) == 0 {
+		return "Ran a skill"
+	}
+	return "/" + filepath.Base(fields[0]) + " (skill)"
+}
+
+func displayEvidence(ev []behaviour.EvidenceTurn) []behaviour.EvidenceTurn {
+	for i := range ev {
+		ev[i].PrevUser = displayUserText(ev[i].PrevUser)
+		ev[i].ActualReply = displayUserText(ev[i].ActualReply)
+	}
+	return ev
+}
+
+// choiceRank is the 1-based rank of key among choices, or 0 when it is not
+// among them.
+func choiceRank(choices []behaviour.ChoiceProb, key string) int {
+	if key == "" {
+		return 0
+	}
+	for i, c := range choices {
+		if c.Key == key {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+// aaResult describes how one prediction row compares with what happened.
+type aaResult struct {
+	Text  string
+	Class string
+}
+
+func autoAlignRowResult(pending, scored bool, rank int) aaResult {
+	switch {
+	case pending:
+		return aaResult{Text: "Waiting", Class: "beh-badge beh-badge--pending"}
+	case !scored:
+		return aaResult{Text: "Not scored", Class: "beh-badge aa-badge--muted"}
+	case rank == 1:
+		return aaResult{Text: "✓ Top guess", Class: "beh-badge beh-badge--hit"}
+	case rank > 1:
+		return aaResult{Text: "≈ Guess #" + strconv.Itoa(rank), Class: "beh-badge beh-badge--near"}
+	default:
+		return aaResult{Text: "✗ Missed", Class: "beh-badge beh-badge--miss"}
+	}
+}
+
+// autoAlignVerdict is the card's one-line summary of the two predictions.
+func autoAlignVerdict(t autoAlignTurnView) aaResult {
+	if t.IsPending {
+		return aaResult{Text: "Waiting for your reply", Class: "beh-badge beh-badge--pending"}
+	}
+	total, right := 1, 0
+	if t.HitDTypeTop1 {
+		right++
+	}
+	if t.HasActualWhy {
+		total++
+		if t.HitWhyTop1 {
+			right++
+		}
+	}
+	near := t.HitDTypeTop3 || (t.HasActualWhy && t.HitWhyTop3)
+	switch {
+	case right == total:
+		return aaResult{Text: "Top guess right", Class: "beh-badge beh-badge--hit"}
+	case right > 0:
+		return aaResult{Text: "Partly right", Class: "beh-badge beh-badge--near"}
+	case near:
+		return aaResult{Text: "Close: in top 3", Class: "beh-badge beh-badge--near"}
+	default:
+		return aaResult{Text: "Missed", Class: "beh-badge beh-badge--miss"}
 	}
 }
 
@@ -526,4 +616,27 @@ func shortSessionID(id string) string {
 		return id
 	}
 	return id[:10]
+}
+
+// aaPoints renders a difference between two percentages in percentage points.
+func aaPoints(v float64) string {
+	if v < 0 {
+		v = -v
+	}
+	if v < 0.5 {
+		return "no"
+	}
+	return fmt.Sprintf("%.0f points", v)
+}
+
+// aaSignedPoints is aaPoints with a sign, for a guess compared with usual.
+func aaSignedPoints(v float64) string {
+	switch {
+	case v >= 0.5:
+		return fmt.Sprintf("+%.0f pts", v)
+	case v <= -0.5:
+		return fmt.Sprintf("−%.0f pts", -v)
+	default:
+		return "±0 pts"
+	}
 }

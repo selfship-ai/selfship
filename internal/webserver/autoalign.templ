@@ -276,71 +276,113 @@ templ autoAlignTurnCard(turn autoAlignTurnView) {
 			<div class="aa-turn-head-left">
 				<span class="aa-turn-num">Turn { fmt.Sprint(turn.TurnIdx) }</span>
 				if turn.WorkTypeLabel != "" {
-					<span class="beh-chip">{ turn.WorkTypeLabel }</span>
+					<span class="beh-chip" title="Kind of work the agent was doing">{ turn.WorkTypeLabel }</span>
 				}
 				if turn.Failed {
-					<span class="beh-chip aa-chip--warn">Tool failed</span>
+					<span class="beh-chip aa-chip--warn" title="A tool call in the agent's step failed">Tool failed</span>
 				} else {
-					<span class="beh-chip">Clean step</span>
+					<span class="beh-chip" title="No tool call in the agent's step failed">Clean step</span>
 				}
 				if turn.Phase != "" {
-					<span class="beh-chip">Phase: { turn.Phase }</span>
+					<span class="beh-chip" title="How far into the session this was">{ turn.Phase } in session</span>
 				}
 				if !turn.PredictedAt.IsZero() {
 					<span class="aa-turn-time">
-						@stampedLine(stampedText{Before: "Logged ", At: turn.PredictedAt})
+						@stampedLine(stampedText{Before: "Predicted ", At: turn.PredictedAt})
 					</span>
 				}
 			</div>
 			<div class="aa-turn-head-right">
-				if turn.IsPending {
-					<span class="beh-badge beh-badge--pending">Pending human reply</span>
-				} else if turn.HitDTypeTop1 {
-					<span class="beh-badge beh-badge--hit">Steering Top-1 Hit</span>
-				} else if turn.HitDTypeTop3 {
-					<span class="beh-badge beh-badge--near">Steering Top-3 Hit</span>
-				} else {
-					<span class="beh-badge beh-badge--miss">Steering Miss</span>
-				}
+				{{ v := autoAlignVerdict(turn) }}
+				<span class={ v.Class }>{ v.Text }</span>
 			</div>
 		</div>
 		if turn.PrevUserExcerpt != "" || turn.AgentExcerpt != "" {
 			<div class="aa-context-strip">
 				if turn.PrevUserExcerpt != "" {
-					<p class="aa-context-line"><strong>Earlier prompt:</strong> { turn.PrevUserExcerpt }</p>
+					<p class="aa-context-line"><strong>You asked:</strong> { turn.PrevUserExcerpt }</p>
 				}
 				if turn.AgentExcerpt != "" {
 					<p class="aa-context-line"><strong>Agent replied:</strong> { turn.AgentExcerpt }</p>
 				}
 			</div>
 		}
-		<div class="aa-compare-grid">
-			<div class="aa-pane aa-pane--system">
-				<div class="aa-pane-head">
-					<h4 class="aa-pane-title">System AutoAlign</h4>
-					<span class="aa-pane-meta">{ turn.ModeLabel } · { fmt.Sprint(turn.MatchedTurns) }/{ fmt.Sprint(turn.TotalTurns) } turns</span>
+		<div class="aa-cmp-wrap">
+			<p class="aa-cmp-lead">
+				What Selfship predicted your next message would do, next to what it actually did.
+			</p>
+			<table class="aa-cmp">
+				<thead>
+					<tr>
+						<th></th>
+						<th>Selfship predicted</th>
+						<th>You actually</th>
+						<th>Result</th>
+					</tr>
+				</thead>
+				<tbody>
+					@autoAlignCmpRow(
+						"Your move", "What you did next",
+						turn.SteeringChoices, turn.ActualDTypeKey, turn.ActualDTypeLabel, turn.ActualDTypeDesc,
+						turn.IsPending, true,
+					)
+					if turn.HasActualWhy || turn.IsPending {
+						@autoAlignCmpRow(
+							"Your reason", "Why you did it",
+							turn.WhyChoices, turn.ActualWhyKey, turn.ActualWhyLabel, turn.ActualWhyDesc,
+							turn.IsPending, true,
+						)
+					} else {
+						@autoAlignCmpRow(
+							"Your reason", "Why you did it",
+							turn.WhyChoices, "", "Routine / unclear", "A routine go-ahead with no clear reason, so this row is not scored.",
+							false, false,
+						)
+					}
+				</tbody>
+			</table>
+			if turn.IsPending {
+				<p class="aa-reply-line aa-reply-line--pending">
+					Your reply hasn't arrived yet. Selfship scores this turn when your next message in this session is ingested.
+				</p>
+			} else if turn.ActualReplyExcerpt != "" {
+				<div class="aa-reply-line">
+					<span class="aa-group-label">Your actual message</span>
+					<blockquote class="aa-human-quote">{ turn.ActualReplyExcerpt }</blockquote>
 				</div>
-				<div class="aa-pred-group">
-					<p class="aa-group-label">Top 3 predicted steering moves</p>
-					@autoAlignChoiceList(turn.SteeringChoices, turn.ActualDTypeKey, !turn.IsPending, false)
-				</div>
-				<div class="aa-pred-group">
-					<p class="aa-group-label">Top 3 predicted drivers</p>
-					@autoAlignChoiceList(turn.WhyChoices, turn.ActualWhyKey, !turn.IsPending && turn.HasActualWhy, true)
+			}
+		</div>
+		<details class="aa-how">
+			<summary>How Selfship made this guess</summary>
+			<div class="aa-how-body">
+				<p class="aa-how-text">
+					{ turn.ModeLabel }: counted from your own history. { fmt.Sprint(turn.MatchedTurns) } of your { fmt.Sprint(turn.TotalTurns) } past turns had the same kind of work and tool result.
+					"vs usual" compares each guess with how often you do that across all your turns.
+				</p>
+				<div class="aa-how-cols">
+					<div class="aa-pred-group">
+						<p class="aa-group-label">Move: all guesses</p>
+						@autoAlignChoiceList(turn.SteeringChoices, turn.ActualDTypeKey, !turn.IsPending)
+					</div>
+					<div class="aa-pred-group">
+						<p class="aa-group-label">Reason: all guesses</p>
+						@autoAlignChoiceList(turn.WhyChoices, turn.ActualWhyKey, !turn.IsPending && turn.HasActualWhy)
+					</div>
 				</div>
 				if len(turn.Attributions) > 0 {
 					<div class="aa-pred-group">
-						<p class="aa-group-label">Reasons</p>
-						<div class="beh-chips">
+						<p class="aa-group-label">What pushed the reason guess</p>
+						<p class="aa-how-text">Each line takes one fact about this turn on its own and names the reason it makes most likely, compared with usual.</p>
+						<ul class="aa-why-list">
 							for _, a := range turn.Attributions {
-								<span class="beh-chip">{ a.Feature } (n={ fmt.Sprint(a.SampleN) }) → <strong>{ a.TopChoice } { behDelta(a.DeltaPct) }</strong></span>
+								<li><strong>{ a.Feature }</strong> ({ fmt.Sprint(a.SampleN) } past turns) makes <strong>{ a.TopChoice }</strong> { aaPoints(a.DeltaPct) } more likely</li>
 							}
-						</div>
+						</ul>
 					</div>
 				}
 				if len(turn.Evidence) > 0 {
-					<details class="aa-evidence-details">
-						<summary>Evidence: { fmt.Sprint(len(turn.Evidence)) } similar past moments</summary>
+					<div class="aa-pred-group">
+						<p class="aa-group-label">Similar past moments ({ fmt.Sprint(len(turn.Evidence)) })</p>
 						<div class="beh-evidence-list aa-evidence-list">
 							for _, ev := range turn.Evidence {
 								<div class="beh-evidence-item">
@@ -350,7 +392,7 @@ templ autoAlignTurnCard(turn autoAlignTurnView) {
 											<span class="beh-chip">Tool failed</span>
 										}
 										<span class="beh-chip">{ ev.ToolLabel }</span>
-										<span class="beh-evidence-actual">Actual: <strong>{ ev.ActualDType }</strong> · { ev.ActualWhy }</span>
+										<span class="beh-evidence-actual">You then: <strong>{ ev.ActualDType }</strong> · { ev.ActualWhy }</span>
 										if ev.SessionRowID > 0 {
 											<a class="beh-evidence-link" href={ sessionHref(ev.SessionRowID) }>Open session →</a>
 										}
@@ -362,109 +404,75 @@ templ autoAlignTurnCard(turn autoAlignTurnView) {
 								</div>
 							}
 						</div>
-					</details>
+					</div>
 				}
-			</div>
-			<div class="aa-pane aa-pane--human">
-				<div class="aa-pane-head">
-					<h4 class="aa-pane-title">Actual Human Action</h4>
-					<div class="aa-verdict-badges">
-						if turn.IsPending {
-							<span class="beh-badge beh-badge--pending">Pending human reply</span>
-						} else {
-							if turn.HitDTypeTop1 {
-								<span class="beh-badge beh-badge--hit">Move: Top-1</span>
-							} else if turn.HitDTypeTop3 {
-								<span class="beh-badge beh-badge--near">Move: Top-3</span>
-							} else {
-								<span class="beh-badge beh-badge--miss">Move: Miss</span>
-							}
-							if turn.HasActualWhy {
-								if turn.HitWhyTop1 {
-									<span class="beh-badge beh-badge--hit">Driver: Top-1</span>
-								} else if turn.HitWhyTop3 {
-									<span class="beh-badge beh-badge--near">Driver: Top-3</span>
-								} else {
-									<span class="beh-badge beh-badge--miss">Driver: Miss</span>
-								}
-							}
-						}
-					</div>
-				</div>
-				if turn.IsPending {
-					<div class="aa-pending-box">
-						<p class="aa-pending-title">Waiting for your reply in this live session</p>
-						<p class="aa-pending-desc">AutoAlign recorded its top-3 shadow prediction above right after the agent responded. Once your next message is ingested, Selfship will compare it here automatically.</p>
-					</div>
-				} else {
-					<div class="aa-pred-group">
-						<p class="aa-group-label">Your actual message</p>
-						<blockquote class="aa-human-quote">{ turn.ActualReplyExcerpt }</blockquote>
-					</div>
-					<div class="aa-actual-cards">
-						<div class="aa-actual-item">
-							<span class="aa-group-label">Actual steering move</span>
-							<strong class="aa-actual-val">{ turn.ActualDTypeLabel }</strong>
-							if turn.ActualDTypeDesc != "" {
-								<p class="aa-actual-desc">{ turn.ActualDTypeDesc }</p>
-							}
-						</div>
-						<div class="aa-actual-item">
-							<span class="aa-group-label">Actual driver</span>
-							if turn.HasActualWhy {
-								<strong class="aa-actual-val">{ turn.ActualWhyLabel }</strong>
-								if turn.ActualWhyDesc != "" {
-									<p class="aa-actual-desc">{ turn.ActualWhyDesc }</p>
-								}
-							} else {
-								<strong class="aa-actual-val">No friction / routine</strong>
-								<p class="aa-actual-desc">Routine go-ahead or unclear underlying driver.</p>
-							}
-						</div>
-					</div>
+				if !turn.IsPending {
 					<div class="aa-actual-foot">
 						if !turn.EvaluatedAt.IsZero() {
 							<span>
-								@stampedLine(stampedText{Before: "Evaluated ", At: turn.EvaluatedAt})
+								@stampedLine(stampedText{Before: "Scored ", At: turn.EvaluatedAt})
 							</span>
 						}
 						if turn.ActualSourceLabel != "" {
 							<span>·</span>
-							<span>Label source: { turn.ActualSourceLabel }</span>
+							<span>Your reply labelled by: { turn.ActualSourceLabel }</span>
 						}
 					</div>
 				}
 			</div>
-		</div>
+		</details>
 	</article>
 }
 
-templ autoAlignChoiceList(choices []behaviour.ChoiceProb, actualKey string, highlightActual bool, colorFriction bool) {
+templ autoAlignCmpRow(title, hint string, choices []behaviour.ChoiceProb, actualKey, actualLabel, actualDesc string, pending, scored bool) {
+	{{ rank := choiceRank(choices, actualKey) }}
+	<tr>
+		<th scope="row">
+			<span class="aa-cmp-title">{ title }</span>
+			<span class="aa-cmp-hint">{ hint }</span>
+		</th>
+		<td data-label="Selfship predicted">
+			<ol class="aa-cmp-guesses">
+				for i, c := range choices {
+					if i < 3 {
+						<li class={ templ.KV("is-match", scored && !pending && i+1 == rank) }>
+							<span class="aa-cmp-guess">{ c.Label }</span>
+							<span class="aa-cmp-pct">{ behPct(c.Prob) }</span>
+						</li>
+					}
+				}
+			</ol>
+		</td>
+		<td data-label="You actually">
+			if pending {
+				<span class="aa-cmp-waiting">Waiting for your reply</span>
+			} else {
+				<strong class={ "aa-actual-val", templ.KV("is-unscored", !scored) }>{ actualLabel }</strong>
+				if actualDesc != "" {
+					<p class="aa-actual-desc">{ actualDesc }</p>
+				}
+			}
+		</td>
+		<td data-label="Result">
+			{{ r := autoAlignRowResult(pending, scored, rank) }}
+			<span class={ r.Class }>{ r.Text }</span>
+		</td>
+	</tr>
+}
+
+templ autoAlignChoiceList(choices []behaviour.ChoiceProb, actualKey string, highlightActual bool) {
 	<div class="aa-choice-list">
 		for i, c := range choices {
-			<div class={ "beh-bar-row", "aa-choice-row", templ.KV("aa-choice-row--match", highlightActual && c.Key == actualKey) }>
-				<div class="beh-bar-head">
-					<span class="beh-bar-label">
-						<span class="aa-rank">#{ fmt.Sprint(i + 1) }</span>
-						{ c.Label }
-						if highlightActual && c.Key == actualKey {
-							<span class="aa-match-tag">Matched</span>
-						}
-					</span>
-					<span class="beh-bar-meta">
-						<strong>{ behPct(c.Prob) }</strong>
-						<span class={ behDeltaClass(c.DeltaPct) }>{ behDelta(c.DeltaPct) } vs base</span>
-					</span>
-				</div>
-				<div class="beh-bar-track">
-					if colorFriction && c.IsFriction {
-						<div class="beh-bar-fill beh-bar-fill--friction" style={ behBarWidth(c.Prob) }></div>
-					} else if colorFriction {
-						<div class="beh-bar-fill beh-bar-fill--progress" style={ behBarWidth(c.Prob) }></div>
-					} else {
-						<div class="beh-bar-fill" style={ behBarWidth(c.Prob) }></div>
+			<div class={ "aa-choice-row", templ.KV("aa-choice-row--match", highlightActual && c.Key == actualKey) }>
+				<span class="aa-rank">#{ fmt.Sprint(i + 1) }</span>
+				<span class="aa-choice-label">
+					{ c.Label }
+					if highlightActual && c.Key == actualKey {
+						<span class="aa-match-tag">What you did</span>
 					}
-				</div>
+				</span>
+				<span class="aa-choice-pct">{ behPct(c.Prob) }</span>
+				<span class="beh-delta">{ aaSignedPoints(c.DeltaPct) } vs usual</span>
 			</div>
 		}
 	</div>
